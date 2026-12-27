@@ -1,8 +1,8 @@
 export const platformWords = {
   statsTitle: ['Visitor statistics', 'Besuchsstatistik'],
   metricsInfo: [
-    'With permission we save your choice here and load Cloudflare Web Analytics. Cloudflare receives the page address, referrer, timing, browser and network data including your IP to count visits and estimate country and performance. No game events. Reports can cover the previous six months. Consent (GDPR Art. 6(1)(a)) lasts until you withdraw it or clear site data. Withdraw here at any time. This reloads the tab.',
-    'Mit Zustimmung speichern wir deine Wahl hier und laden Cloudflare Web Analytics. Cloudflare erhält Seitenadresse, Herkunftsseite, Ladezeiten, Browser- und Netzwerkdaten einschließlich IP, um Besuche zu zählen, das Land zu schätzen und die Leistung zu messen. Keine Spielaktionen. Berichte können die letzten sechs Monate umfassen. Die Einwilligung (Art. 6 Abs. 1 lit. a DSGVO) gilt bis zum Widerruf oder Löschen der Websitedaten. Widerruf hier jederzeit möglich. Der Tab wird dabei neu geladen.',
+    'With permission we save your choice here and load Cloudflare Web Analytics. Cloudflare receives the page address, referrer, timing, browser and network data including your IP to count visits and estimate country and performance. No game events. You can play without statistics. Reports can cover the previous six months. Consent (GDPR Art. 6(1)(a)) lasts until you withdraw it or clear site data. Withdraw here at any time. This reloads the tab.',
+    'Mit Zustimmung speichern wir deine Wahl hier und laden Cloudflare Web Analytics. Cloudflare erhält Seitenadresse, Herkunftsseite, Ladezeiten, Browser- und Netzwerkdaten einschließlich IP, um Besuche zu zählen, das Land zu schätzen und die Leistung zu messen. Keine Spielaktionen. Du kannst ohne Statistik spielen. Berichte können die letzten sechs Monate umfassen. Die Einwilligung (Art. 6 Abs. 1 lit. a DSGVO) gilt bis zum Widerruf oder Löschen der Websitedaten. Widerruf hier jederzeit möglich. Der Tab wird dabei neu geladen.',
   ],
   statsOff: [
     'Visitor statistics are off for this site.',

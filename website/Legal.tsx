@@ -78,8 +78,8 @@ export function Legal({
           {identified && (
             <p>
               {de
-                ? 'Eine Privatperson betreibt die Seite ohne weitere Beteiligte oder andere Medienunternehmen oder Mediendienste.'
-                : 'The site has one individual owner, with no other participants or holdings in other media enterprises or services.'}
+                ? 'Eine Privatperson ist alleinige Medieninhaberin und Betreiberin. Es gibt keine weiteren Beteiligten. Die Person betreibt keine anderen Medienunternehmen oder Mediendienste und ist an keinen beteiligt.'
+                : 'One individual owns and operates the site. There are no other participants. The owner operates no other media enterprises or services and holds no interests in them.'}
             </p>
           )}
         </section>
@@ -88,8 +88,8 @@ export function Legal({
           <h2>Fox &amp; Hen</h2>
           <p>
             {de
-              ? 'Spiel, Illustrationen, Analysen und Spieldaten stammen aus dem Projekt Fox & Hen. Die folgenden Lizenzen gelten jeweils für die genannten Komponenten.'
-              : 'The game, illustrations, analysis and game data are part of the Fox & Hen project. The licences below apply to the named components.'}
+              ? 'Spiel, Illustrationen, Analysen und Spieldaten stammen aus dem Projekt Fox & Hen. Der Urheber behält die Rechte an den eigenen Inhalten. Die öffentliche Bereitstellung erteilt keine allgemeine Weiterverbreitungslizenz. Die folgenden Lizenzen gelten jeweils für die genannten Komponenten.'
+              : 'The game, illustrations, analysis and game data are part of the Fox & Hen project. The creator retains the rights to original work. Public availability grants no general redistribution licence. The licences below apply to the named components.'}
           </p>
           <p>React · React DOM · Scheduler · Vite · Rollup — MIT</p>
           <p>DM Sans · Fraunces — SIL Open Font License 1.1</p>
@@ -120,16 +120,16 @@ export function Legal({
             </p>
             <p>
               {de
-                ? 'Unser berechtigtes Interesse ist das sichere Spiel mit der eingeladenen Person (Art. 6 Abs. 1 lit. f DSGVO). Ohne diese Daten ist nur das Online-Spiel nicht möglich.'
-                : 'Our legitimate interest is secure play with the invited person (GDPR Art. 6(1)(f)). Only online play needs this processing.'}
+                ? 'Der Raum speichert auch die Seitenverteilung, Angebote und Ergebnisse. Das Verlassen löscht deinen lokalen Schlüssel. Für alle anderen Spielarten brauchst du keinen Raum.'
+                : 'The room also stores side assignments, offers and results. Leaving deletes your local key. All other modes work without a room.'}
             </p>
           </section>
           <section className="stack">
             <h2>{de ? 'Speicherung und Widerruf' : 'Local storage and withdrawal'}</h2>
             <p>
               {de
-                ? 'Wir prüfen nur, ob du das Speichern angefordert hast. Erst mit Einwilligung lesen und speichern wir die Spieldaten (Art. 6 Abs. 1 lit. a DSGVO, soweit personenbezogen). Du kannst jederzeit hier oder in den Einstellungen widerrufen. Der Widerruf gilt für die Zukunft und löscht die gespeicherten Daten. Die laufende Sitzung bleibt bis zum Neuladen erhalten. Exportierte Dateien und der Browserverlauf bleiben getrennt.'
-                : 'Saving your games and puzzles is optional. Room access uses separate storage. Optional saving relies on consent (GDPR Art. 6(1)(a) where personal data is involved). Withdraw here or in Settings at any time. This stops future saving and deletes the saved data without affecting prior lawful processing. The current session lasts until reload. Downloads and browser history are separate.'}
+                ? 'Das Speichern von Partien und Rätseln ist freiwillig. Der Raumzugang wird getrennt gespeichert. Erst mit Einwilligung lesen und speichern wir die lokalen Spieldaten (Art. 6 Abs. 1 lit. a DSGVO, soweit personenbezogen). Du kannst jederzeit hier oder in den Einstellungen widerrufen. Der Widerruf gilt für die Zukunft und löscht die so gespeicherten Daten. Die laufende Sitzung bleibt bis zum Neuladen erhalten. Exportierte Dateien und der Browserverlauf bleiben getrennt.'
+                : 'Saving your games and puzzles is optional. Room access uses separate storage. Optional saving relies on consent (GDPR Art. 6(1)(a) where personal data is involved). Withdraw here or in Settings at any time. This stops future saving and deletes these data without affecting prior lawful processing. The current session lasts until reload. Downloads and browser history are separate.'}
             </p>
             <h2>{de ? 'Auslieferung und Sicherheit' : 'Hosting and security'}</h2>
             <p>

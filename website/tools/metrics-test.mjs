@@ -2,11 +2,11 @@
 import { build } from 'vite'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { headers } from '../hosting.ts'
+import { headers, services } from '../hosting.ts'
 import assert from 'node:assert/strict'
 const outDir = '.check/analytics-test'
 const script = readFileSync('.check/beacon.js')
-const config = { analytics: '0'.repeat(32), rooms: '', github: false }
+const config = { analytics: services().analytics || '0'.repeat(32), rooms: '', github: false }
 await build({ define: { __SERVICES__: JSON.stringify(config) }, build: { outDir }, logLevel: 'error' })
 writeFileSync(outDir + '/_headers', headers(config))
 process.env.FOX_DIST = outDir
@@ -84,6 +84,8 @@ await run(async (browser, url) => {
   assert(
     !attempts.some((x) => x.includes(marker) || x.includes('#puzzles') || x.includes('catalogue.json')),
   )
+  assert(attempts.some(x=>x.includes(config.analytics)),'Beacon must use the configured public site identifier')
+  report.configured = Boolean(services().analytics)
   report.intercepted = true
   write('analytics', report)
   console.log(report)

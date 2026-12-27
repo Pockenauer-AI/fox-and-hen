@@ -20,7 +20,7 @@ export function startAnalytics() {
   })
   loaded = true
   const tag = document.createElement('script')
-  tag.defer = true
+  tag.type = 'module'
   tag.referrerPolicy = 'no-referrer'
   tag.crossOrigin = 'anonymous'
   tag.setAttribute('data-cf-beacon', JSON.stringify({ token: service.analytics, spa: false }))

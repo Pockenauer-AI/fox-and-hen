@@ -1,49 +1,54 @@
 # Fox & Hen
 
-Can two foxes stop twenty hens from taking the henhouse? Play either side against six computer levels or share a board with a friend. Open a position in Analysis to compare moves and see which results are proved.
+Can two foxes stop twenty hens from taking the henhouse? Play this traditional asymmetric strategy game, then use the same board to find out which moves a search engine prefers and which moves have a mathematical proof.
 
-![A game of Fox & Hen on the wooden board](docs/play.png)
+[Play locally](#getting-started) · [Explore the research](#mathematical-research) · [How puzzles are verified](docs/PUZZLE_ARCHITECTURE.md)
 
-## Play locally
+![Fox & Hen on the wooden board, with the current position and game controls](docs/play.png)
 
-Use Node.js 24 and npm. Public hosting is pending. No account or service keys are needed to play on your machine.
+## Features
+
+- Play either side against six AI levels, share a board locally or invite a friend to a private online room. Rooms need no player accounts.
+- Solve **384 independently verified puzzles** across eight categories. The daily challenge changes at midnight UTC. A slower winning move gets different feedback from a losing one.
+- Ask for a hint, explore a position, follow a suggested line or review an entire game.
+- Learn through eight interactive lessons. Switch between English and German and choose whether to save progress on this device.
+
+## Technical highlights
+
+Two 33-bit bitboards represent the pieces. One legal action includes the whole capture sequence, with every landing and victim in order. A separate array-based engine checks moves independently.
+
+The browser runs iterative alpha–beta search in a Web Worker. Transposition tables reuse earlier results. Neural evaluation and learned move ordering draw on self-play and reinforcement-learning experiments. In assisted play, exact policies take priority wherever they apply.
+
+## Mathematical research
+
+Ten complete endgame regions contain **2,572,458 exactly solved positions**, including **300,580 proven draws**. Folding left-right reflections reduces the inventory to **1,287,304 canonical classes**. The longest exact fox win in these regions takes 69 complete turns against optimal defense.
+
+The research pipeline checks the endgame evidence and 145 additional local proof roots independently. The browser distinguishes exact outcomes, proven upper bounds and heuristic estimates. **The standard opening remains unsolved.** This distribution contains the packed results and puzzle verifier. The full research archives stay separate.
+
+## Getting started
+
+Use Node.js 24 and npm. No service credentials are required for local development.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-- Play the computer or another person on one board. Switch between English and German at any time.
-- Solve [384 verified puzzles](docs/PUZZLE_ARCHITECTURE.md), including a daily challenge that changes at midnight UTC. A slower win earns different feedback from a loss.
-- Try [private rooms](docs/MULTIPLAYER_ARCHITECTURE.md) locally. Run the following in a second terminal and open **New game → Play online** in two separate browser profiles on the same machine.
+To play a friend locally, open a second terminal and run the room service. Use two browser profiles on the same machine and choose **New game → Play online**.
 
 ```sh
 npm ci --prefix rooms
 npm run rooms:dev
 ```
 
-## Inside the engine
+Run `npm test`, `npm run typecheck`, `npm run puzzles:verify` and `npm run build` from the project root. With the room tools installed, `npm run rooms:test` checks the service and replays completed games.
 
-The board fits in two 33-bit masks. Legal actions include complete capture chains, preserving the order of every landing and victim. A second implementation on an array of cells checks positions independently. A browser Web Worker keeps search off the interface thread.
+## Architecture and documentation
 
-Iterative alpha–beta search reuses transpositions. The experimental H7 ordering model grew out of reinforcement learning and is paired with H4 evaluation. Neural evaluations are estimates. Certified endgame choices take priority in assisted play and analysis. You can play, ask for hints, review a game or take eight lessons in English or German.
+React and TypeScript render the board. Solo play, analysis and [puzzles](docs/PUZZLE_ARCHITECTURE.md) run in the browser. A Cloudflare Worker routes [private games](docs/MULTIPLAYER_ARCHITECTURE.md) to one SQLite-backed Durable Object per room, which validates moves using the same game engine.
 
-## What is solved?
+[Build, test and deploy](docs/OPERATIONS.md) · [Free hosting limits](docs/FREE_HOSTING_AND_LIMITS.md)
 
-The standard opening remains open. Ten complete endgame domains cover **2,572,458 positions**, or 1,287,304 reflection classes, including 300,580 proven draws before reflection. The research pipeline independently checked the original evidence and 145 additional local proof roots before packing the distribution. A checksum identifies those released bytes. It cannot prove a game result.
+## Permissions and acknowledgements
 
-## Reproduce the checks
-
-```sh
-npm test
-npm run typecheck
-npm run puzzles:verify
-npm run build
-npm run rooms:test
-```
-
-The main package builds independently. The last command needs the rooms installation above. Stop the local room service before browser tests. See [running, testing and deploying](docs/OPERATIONS.md) for the browser checks, optional services and public build settings.
-
-## Permissions
-
-The original code, artwork, research and data have no general redistribution licence. See [permissions](LICENSE.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+The creator retains the rights to the original code, artwork, text and data. Public visibility allows inspection and downloads and grants no general redistribution licence. See [permissions](LICENSE.md) and [third-party notices](THIRD_PARTY_NOTICES.md) for the applicable terms, including those for React, DM Sans and Fraunces.
