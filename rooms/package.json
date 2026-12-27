@@ -1,0 +1,12 @@
+{
+  "name": "fox-and-hen-rooms",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261223.1",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261217.1",
+    "wrangler": "4.177.0",
+    "ws": "8.23.4"
+  }
+}

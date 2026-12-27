@@ -1,0 +1,1 @@
+export const catalogueHash = 'ae44159c496e87ddd6775cb34b53f82fa4f2d27dfad75140a7dc132bbe3d0f62'

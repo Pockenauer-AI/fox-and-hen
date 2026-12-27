@@ -1,0 +1,298 @@
+import {
+  inspect,
+  applyMove,
+  startPosition,
+  positionKey,
+  count,
+  type Move,
+  type GameState,
+  type Side,
+} from '../src/engine/index.ts'
+import { win, code, rules, type Outcome } from '../src/exact/schema.ts'
+import { raw } from '../src/perf/moves.ts'
+import { RandomAgent, seededRandom } from '../src/agents/Agent.ts'
+import { search } from '../src/search/search.ts'
+import type { Iteration } from '../src/search/config.ts'
+import { compile as h7 } from '../reinforcement/model.ts'
+import { compile as h6 } from '../learning/h6.ts'
+import { evidence, bookEntry, json } from './evidence.ts'
+import { release } from './release.ts'
+import {
+  strengthPolicy,
+  clocks,
+  type Decision,
+  type Line,
+  type Job,
+  type SourceState,
+} from './protocol.ts'
+
+let net: ReturnType<typeof h7> | undefined, specialist: ReturnType<typeof h6> | undefined
+type ExactLine = Line & { outcome: Outcome; dtm: number | null }
+export function rank(side: Side, a: ExactLine, b: ExactLine) {
+  const order = (x: ExactLine) => (x.outcome === win(side) ? -1 : x.outcome === 'DRAW' ? 0 : 1)
+  return order(a) - order(b) || order(a) * ((b.dtm ?? 0) - (a.dtm ?? 0))
+}
+export function ranked(iteration: Iteration, side: Side): Line[] {
+  const direction = side === 'hens' ? -1 : 1,
+    first = code(iteration.pv[0])
+  return iteration.actions
+    .filter((a) => a.bound === 'EXACT')
+    .sort(
+      (a, b) =>
+        direction * (a.score - b.score) ||
+        Number(code(b.move) === first) - Number(code(a.move) === first),
+    )
+    .map(({ move, pv, score }) => ({ move, pv, score }))
+}
+const match = (moves: readonly Move[], action: string) => {
+  const m = moves.find((m) => code(m) === action)
+  if (!m) throw Error('Policy mismatch')
+  return m
+}
+const direct = (move: Move) => ({ move, pv: [move], lines: [{ move, pv: [move] }] })
+export async function decide(
+  j: Job,
+  notice: (s: SourceState) => void = () => {},
+  partial?: (d: Decision) => void,
+): Promise<Decision> {
+  const start = performance.now(),
+    v = j.variant,
+    r = rules(v)
+  if (j.state.visits) throw Error('Unsupported history')
+  const s = startPosition(j.state, r),
+    root = positionKey(s),
+    { moves, result } = inspect(s, r),
+    side = s.turn
+  let limited = false,
+    source: SourceState = 'notRequested'
+  const finish = (
+    assurance: Decision['assurance'],
+    engine: string,
+    fields: Partial<Decision> = {},
+  ): Decision => ({
+    assurance,
+    engine,
+    lines: [],
+    pv: [],
+    depth: 0,
+    visits: 0,
+    hits: 0,
+    source,
+    limited,
+    ...fields,
+    elapsed: performance.now() - start,
+  })
+  if (result)
+    return finish('exact', 'rules', {
+      outcome: result.winner === 'draw' ? 'DRAW' : win(result.winner),
+      dtm: result.winner === 'draw' ? null : 0,
+    })
+  const level = j.level ?? 'expert'
+  const { assisted, random, simple: weak, depth } = strengthPolicy(j)
+  const seed = j.seed ?? Math.floor(Math.random() * 2 ** 32),
+    rng = seededRandom(seed)
+  if (random)
+    return finish(
+      'simple',
+      'random',
+      direct(new RandomAgent().selectMove(s, moves, { rules: r, random: rng })),
+    )
+  const children = moves.map((m) => applyMove(s, m, r))
+  let table: Awaited<ReturnType<typeof evidence>>['table']
+  let broken = false
+  if (assisted) {
+    const material = count(s.hens) <= 12 || children.some((b) => count(b.hens) <= 10)
+    const support = v === 'D' ? await evidence(material, notice) : undefined
+    table = support?.table
+    const local = support?.local
+    source = support?.failed ?? (support ? 'outside' : 'unsupportedRules')
+    limited = !!support?.failed
+    const fact = (b: GameState): { label: Outcome; dtm: number | null } | undefined => {
+      const end = inspect(b, r).result
+      if (end)
+        return end.winner === 'draw'
+          ? { label: 'DRAW' as const, dtm: null }
+          : { label: win(end.winner), dtm: 0 }
+      return table?.lookup(raw(b))
+    }
+    const exact = table?.lookup(raw(s)),
+      policy = local?.(root)
+    const lines: ExactLine[] = []
+    for (const [i, b] of children.entries()) {
+      const x = fact(b)
+      if (x)
+        lines.push({
+          move: moves[i],
+          pv: [moves[i]],
+          outcome: x.label,
+          dtm: x.dtm === null ? null : x.dtm + 1,
+        })
+    }
+    lines.sort((a, b) => rank(side, a, b))
+    const top = lines[0]
+    if (exact) {
+      if (lines.length === moves.length && top.outcome === exact.label && top.dtm === exact.dtm) {
+        return finish('exact', 'D', {
+          move: top.move,
+          lines,
+          pv: top.pv,
+          outcome: top.outcome,
+          dtm: top.dtm,
+          proof: release.sha.table,
+          hits: 1,
+          source: support?.failed ?? 'ready',
+        })
+      }
+      broken = true
+      limited = true
+      source = 'verificationFailed'
+    }
+    if (policy) {
+      const m = match(moves, policy.action)
+      return finish(policy.dtm === null ? 'winning' : 'exact', 'D', {
+        ...direct(m),
+        outcome: 'FOX_WIN',
+        dtm: policy.dtm,
+        upper: policy.upper,
+        proof: policy.source,
+        hits: 1,
+        source: support?.failed ?? 'ready',
+      })
+    }
+    if (top?.outcome === win(side) && top.dtm === 1)
+      return finish('exact', 'rules', {
+        ...direct(top.move),
+        outcome: top.outcome,
+        dtm: 1,
+        proof: 'rules',
+      })
+    if (!broken && support) {
+      if (side === 'foxes')
+        for (const [i, b] of children.entries()) {
+          const q = local?.(positionKey(b))
+          if (q)
+            return finish('winning', 'D', {
+              ...direct(moves[i]),
+              outcome: 'FOX_WIN',
+              upper: q.upper + 1,
+              hits: 1,
+              proof: q.source,
+            })
+        }
+      if (top?.outcome === win(side))
+        return finish('winning', 'D', {
+          ...direct(top.move),
+          outcome: top.outcome,
+          upper: top.dtm!,
+          proof: release.sha.table,
+          hits: 1,
+        })
+      if (top?.outcome === 'DRAW')
+        return finish('safe', 'D', { ...direct(top.move), hits: 1, proof: release.sha.table })
+    }
+    if (j.engine === 'certified') return finish('unsupported', 'certified')
+  }
+  const history = j.recent?.slice(-8) ?? []
+  if (j.book && assisted && v === 'D' && !limited && !history.includes(root))
+    try {
+      const entry = await bookEntry(root)
+      if (entry && !history.includes(entry[1])) {
+        const m = match(moves, entry[0])
+        if (positionKey(applyMove(s, m, r)) !== entry[1]) throw Error('Stale book')
+        return finish('bookMove', 'book', { ...direct(m), proof: release.bookSource })
+      }
+    } catch {
+      limited = true
+    }
+  let engine = weak
+    ? 'easy'
+    : j.engine && j.engine !== 'auto'
+      ? j.engine
+      : level === 'intermediate'
+        ? 'fast'
+        : 'classic'
+  let evaluate: ReturnType<typeof h6>['leaf'] | undefined
+  let recent = history
+  try {
+    if (engine === 'neural' || engine === 'specialist') {
+      if (v !== 'D') throw Error('Only D models')
+      if (engine === 'neural') {
+        net ??= h7(await json('h7'))
+        const q = net.policy(s),
+          choice = q.actions[q.policy.indexOf(Math.max(...q.policy))]
+        const hint = positionKey(children[moves.indexOf(match(moves, choice))])
+        recent = [...history, ...children.map(positionKey).filter((x) => x !== hint)]
+      } else {
+        specialist ??= h6(await json('h6'), (await json('h5')).model)
+        evaluate = specialist.leaf
+      }
+    }
+  } catch {
+    limited = true
+    engine = 'classic'
+  }
+  const ms = Math.min(30000, Math.max(1, Math.floor(j.ms ?? clocks[level])))
+  const nodes = Math.max(0, Math.min(5000000, Math.floor(j.nodes ?? 5000000)))
+  const full = (j.kind !== 'move' && j.kind !== 'control') || weak
+  const tag =
+    engine === 'neural'
+      ? 'H7-v1/H4'
+      : engine === 'specialist'
+        ? 'H6-noValue'
+        : engine === 'fast'
+          ? 'B'
+          : weak
+            ? 'H1'
+            : 'A'
+  let visits = 0
+  function report(a: Iteration) {
+    const lines = full ? ranked(a, side) : [{ move: a.pv[0], pv: a.pv, score: a.score }]
+    return finish('estimate', tag, {
+      move: a.pv[0],
+      lines,
+      pv: a.pv,
+      score: a.score,
+      depth: a.depth,
+      visits,
+      hits: a.work.tableHits,
+    })
+  }
+  const q = search(s, r, {
+    nodes,
+    timeMs: ms,
+    depth,
+    seed,
+    leaf: weak ? 'H1' : 'H4',
+    fullRoot: full,
+    regional: broken ? undefined : table?.probe,
+    tuning:
+      engine === 'classic' || weak
+        ? undefined
+        : {
+            packed: true,
+            staged: true,
+            pvs: true,
+            buckets: true,
+            group: true,
+            tableMaterialCeiling: 10,
+            aspiration: 55,
+            recent,
+            evaluate,
+          },
+    progress:
+      partial && !weak
+        ? (a) => {
+            visits += a.work.nodes
+            partial(report(a))
+          }
+        : undefined,
+  })
+  const last = q.iterations.at(-1)
+  if (!last) return finish('fallback', tag, { ...direct(q.move ?? moves[0]), visits: q.stats.nodes })
+  if (weak) {
+    const list = ranked(last, side)
+    const pick = list[Math.floor(rng() * Math.min(3, list.length))]
+    return finish('simple', tag, { ...direct(pick?.move ?? q.move!), visits: q.stats.nodes, depth: 1 })
+  }
+  return { ...report(last), hits: q.stats.tableHits, visits: q.stats.nodes }
+}

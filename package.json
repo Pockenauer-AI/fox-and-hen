@@ -1,0 +1,41 @@
+{
+  "name": "fox-and-hen",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "imports": {
+    "#regional-guard": "./website/evidence.ts"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
+    "test": "vitest run --maxWorkers=1",
+    "typecheck": "tsc --noEmit",
+    "puzzles:generate": "node website/tools/puzzles.mjs --generate",
+    "puzzles:verify": "node website/tools/puzzles.mjs",
+    "rooms:dev": "node website/tools/rooms-dev.mjs",
+    "rooms:test": "node website/tools/rooms-test.mjs",
+    "platform:test": "node website/tools/platform.mjs",
+    "rooms:check": "tsc --noEmit -p rooms",
+    "website:test": "node website/tools/public.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource/fraunces": "^5.3.2",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.1",
+    "typescript": "~5.9.3",
+    "vite": "^7.2.4",
+    "vitest": "^4.0.15"
+  }
+}

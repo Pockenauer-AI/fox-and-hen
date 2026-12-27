@@ -1,0 +1,10 @@
+node_modules/
+dist/
+website/results/
+website/screenshots/
+*.local
+.env*
+.wrangler/
+.dev.vars*
+.check/
+*.log
