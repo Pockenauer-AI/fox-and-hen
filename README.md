@@ -2,7 +2,7 @@
 
 Can two foxes stop twenty hens from taking the henhouse? Play this traditional asymmetric strategy game, then use the same board to find out which moves a search engine prefers and which moves have a mathematical proof.
 
-[Play locally](#getting-started) · [Explore the research](#mathematical-research) · [How puzzles are verified](docs/PUZZLE_ARCHITECTURE.md)
+[Play online](https://fox-and-hen.pages.dev/) · [Explore the research](https://fox-and-hen.pages.dev/#research) · [How puzzles are verified](docs/PUZZLE_ARCHITECTURE.md)
 
 ![Fox & Hen on the wooden board, with the current position and game controls](docs/play.png)
 

@@ -1,5 +1,9 @@
 # Running the project
 
+[Play Fox & Hen](https://fox-and-hen.pages.dev/) · [Daily puzzle](https://fox-and-hen.pages.dev/#puzzles) · [Research](https://fox-and-hen.pages.dev/#research)
+
+To invite a friend, choose **New game → Play online**, create a room and share its private invitation. Keep the link private. Rooms expire after 24 hours. An unavailable room service leaves local play, browser AI and puzzles available. Visitor statistics are off until enabled separately in Privacy or Settings.
+
 Node 24 with npm is recommended. Run all commands from the repository root. Start the website with `npm ci` and `npm run dev`. Work on localhost or 127.0.0.1 so Web Crypto works. Test the optimized static bundle with `npm run build` and `npm run preview`. The site uses fragment navigation and serves verified assets relative to the document.
 
 ## Additional checks
