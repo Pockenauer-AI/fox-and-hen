@@ -253,7 +253,14 @@ try {
   )
   await post({ op: 'check', id }, 410)
   report.expired = true
-  for (let i = 1; i < 6; i++) await post({ ...make, side: 'random' })
+  // A rate-limit window may have rolled over while the alarm was pending.
+  await disconnect()
+  runtime = await server()
+  const left = 60_000 - (Date.now() % 60_000)
+  if (left < 5000) await new Promise((resolve) => setTimeout(resolve, left + 50))
+  const minute = Math.floor(Date.now() / 60_000)
+  for (let i = 0; i < 6; i++) await post({ ...make, side: 'random' })
+  assert.equal(Math.floor(Date.now() / 60_000), minute)
   await post(make, 429)
   report.elapsedMs = Math.round(performance.now() - start)
   mkdirSync('website/results/platform', { recursive: true })
