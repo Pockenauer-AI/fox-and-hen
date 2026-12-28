@@ -45,7 +45,16 @@ function web(): Plugin {
   }
 }
 export default defineConfig({
-  test: { exclude: [...configDefaults.exclude, 'portfolio/**'] },
+  test: {
+    exclude: [
+      ...configDefaults.exclude,
+      'portfolio/**',
+      '.check/**',
+      'h8/.cache/**',
+      'h8/.cpu/**',
+      'h8/.venv/**',
+    ],
+  },
   base: './',
   define: {
     __SERVICES__: JSON.stringify(services()),
@@ -79,5 +88,9 @@ export default defineConfig({
     },
   ],
   worker: { format: 'es', plugins: () => [web()] },
-  build: { copyPublicDir: false, target: 'es2022' },
+  build: {
+    copyPublicDir: false,
+    target: 'es2022',
+    assetsInlineLimit: (file) => (/frontier\d{3}\.bin$/.test(file) ? false : undefined),
+  },
 })

@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { inspect } from '../src/engine/index.ts'
-import { rules, code } from '../src/exact/schema.ts'
+import { code } from '../src/exact/schema.ts'
+import { playRules as rules } from '../src/engine/repetition.ts'
 import {
   compatible,
   fingerprint,

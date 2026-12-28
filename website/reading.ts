@@ -105,8 +105,8 @@ export const reading = {
     'Entferne jede übersprungene Henne sofort. Springe mit diesem Fuchs weiter, bis kein Schlag mehr möglich oder das Spiel vorbei ist. Alles zählt als ein Zug.',
   ],
   endRule: [
-    'Fewer than nine hens or a full house ends the game immediately. Otherwise the side without a legal move loses. Endless play is a draw. Repeating a position a finite number of times does not end a standard game.',
-    'Weniger als neun Hennen oder ein voller Stall beenden das Spiel sofort. Sonst verliert die Seite ohne erlaubten Zug. Endloses Spiel ist remis. Eine endliche Anzahl von Wiederholungen beendet die Standardpartie nicht.',
+    'Fewer than nine hens or a full house ends the game immediately. Otherwise the side without a legal move loses. The third occurrence of the same pieces on the same spaces with the same side to move is a draw. Count the starting position and each complete turn. Classic D allows repetition.',
+    'Weniger als neun Hennen oder ein voller Stall beenden das Spiel sofort. Sonst verliert die Seite ohne erlaubten Zug. Stehen alle Figuren zum dritten Mal gleich und ist dieselbe Seite am Zug, endet die Partie unentschieden. Die Anfangsstellung und jeder vollständige Zug zählen. Klassisch D erlaubt Wiederholungen.',
   ],
   tactics: ['Ideas to try', 'Strategietipps'],
   guideHen: [
@@ -133,16 +133,16 @@ export const reading = {
   raw: ['Positions solved exactly', 'Exakt gelöste Stellungen'],
   canonical: ['Classes after reflection', 'Klassen nach Spiegelung'],
   draws: ['Proven draws', 'Bewiesene Remis'],
-  domains: ['Complete domains', 'Vollständige Bereiche'],
+  domains: ['Checked regions', 'Geprüfte Bereiche'],
   longest: ['Longest fox win in turns', 'Längster Fuchssieg in Zügen'],
   roots: ['Additional local proof roots', 'Weitere lokale Beweiswurzeln'],
   inventory: [
-    'A tablebase lists the best outcome for every position in a defined set. Here the sets cover selected arrangements of nine or ten hens under standard rules. Reflections count as one class. The draw count uses both orientations.',
-    'Eine Endspieldatenbank enthält das beste Ergebnis für jede Stellung eines festgelegten Bereichs. Hier geht es um bestimmte Anordnungen von neun oder zehn Hennen unter Standardregeln. Spiegelbilder bilden eine Klasse. Die Remiszahl zählt beide Ausrichtungen.',
+    'The tables cover selected Classic D endgames with nine to thirteen hens. W9 covers 14.09 times as many positions as W8 and 130.35 times as many as W7. Overlaps count once. Reflections share a class. Extra tables load only when needed.',
+    'Die Tabellen umfassen ausgewählte Endspiele mit neun bis dreizehn Hennen in Klassisch D. W9 erfasst 14,09-mal so viele Stellungen wie W8 und 130,35-mal so viele wie W7. Überschneidungen zählen einmal. Spiegelbilder bilden eine Klasse. Weitere Tabellen lädt das Spiel bei Bedarf.',
   ],
   proofs: [
-    'Independent checkers reconstruct legal replies and check the evidence before release. Local proofs cover individual positions separately. A position can satisfy the board rules without being reachable from the opening.',
-    'Unabhängige Prüfprogramme rekonstruieren die erlaubten Antworten und prüfen die Belege vor der Freigabe. Lokale Beweise behandeln einzelne Stellungen separat. Eine gültige Brettstellung muss aus der Grundstellung nicht erreichbar sein.',
+    'An independent program checked over 1.23 billion legal continuations across 439 new regions. The longest verified hen win takes 67 turns. Separate local proofs are counted apart from the tables. Some positions may be unreachable from the opening.',
+    'Ein unabhängiges Programm prüfte mehr als 1,23 Milliarden erlaubte Fortsetzungen in 439 neuen Bereichen. Der längste nachgewiesene Hennensieg dauert 67 Züge. Lokale Beweise zählen separat. Manche Stellungen sind aus der Grundstellung eventuell unerreichbar.',
   ],
   perfect: [
     'Perfect play secures the best achievable result against any defence. When a win is forced, its distance assumes the winner finishes as quickly as possible and the defender delays as long as possible.',
@@ -153,8 +153,8 @@ export const reading = {
     'Aus der Grundstellung können Hennen in 12 Zügen keinen Sieg erzwingen, Füchse in 33 Zügen ebenfalls nicht. Ein Zug umfasst den ganzen Spielzug einer Seite. Längere Strategien bleiben offen. Für keine Seite ist ein Sieg oder auch nur ein sicherer Weg zur Vermeidung einer Niederlage bewiesen.',
   ],
   drawText: [
-    'A game that continues forever is drawn. A repeated position can still have an exit. Seeing it several times proves nothing about the final outcome.',
-    'Eine unendliche Partie ist remis. Aus einer wiederholten Stellung kann es noch einen Ausweg geben. Mehrmaliges Auftreten beweist nichts über das Endergebnis.',
+    'Research uses Classic D. Endless play is drawn there. In Standard play, a third occurrence ends the game, so earlier visits can change the best result.',
+    'Die Forschung nutzt Klassisch D. Endloses Spiel ist dort remis. Im Standardspiel beendet das dritte Vorkommen die Partie. Frühere Stellungen können das beste Ergebnis verändern.',
   ],
   path: ['Research timeline', 'Forschungsverlauf'],
   foundation: ['The rules', 'Die Regeln'],
@@ -174,17 +174,17 @@ export const reading = {
   ],
   models: ['Learning to play', 'Spielen lernen'],
   modelText: [
-    'H5 learned from examples. H6 explored neural evaluation and converting advantages into wins. H7 used self-play and reinforcement learning to prioritize moves. A search estimate or opening book suggestion cannot certify a win.',
-    'H5 lernte aus Beispielen. H6 untersuchte neuronale Bewertung und die Verwertung von Vorteilen. H7 nutzte Selbstspiel und bestärkendes Lernen zur Zugauswahl. Weder eine Schätzung noch ein Buchzug beweist einen Sieg.',
+    'H9 studied 100,000 new Standard self-play games and 220,000 distinct blockade exercises. Training covered about 6.6 million distinct board states. Nineteen CUDA runs took 30 minutes and 38 seconds on the GPU.',
+    'H9 untersuchte 100.000 neue Standardpartien im Selbstspiel und 220.000 verschiedene Blockadeaufgaben. Das Training umfasste rund 6,6 Millionen unterschiedliche Brettstellungen. Die 19 CUDA-Trainingsläufe dauerten auf der GPU insgesamt 30 Minuten und 38 Sekunden.',
   ],
   match: [
-    'In paired 500 ms games, H7 move ordering with H4 evaluation scored 55.73% against classic H4. The primary score tests passed. Limits on unfinished games, conversion and results by side were missed. Classic remains the reference. Strength against humans is untested.',
-    'In gepaarten Partien mit 500 ms pro Zug erzielte die H7-Zugsortierung mit H4-Bewertung 55,73 % der Punkte gegen klassisches H4. Die Hauptkriterien waren erfüllt. Vorgaben zu offenen Partien, Verwertung und Ergebnissen je Seite wurden verfehlt. Klassisch bleibt die Referenz. Die Stärke gegen Menschen ist ungeprüft.',
+    'The new models showed no clear advantage in play. Standard keeps H8V for stronger levels, hints and analysis. W9 adds much wider exact coverage. At three seconds per move against W8, W9 won 19 games and lost 17. Repetition ended 17 games in a draw and 43 reached the test limit.',
+    'Die neuen Modelle zeigten keinen eindeutigen Spielvorteil. Standard nutzt weiter H8V für höhere Stufen, Tipps und Analysen. W9 kennt wesentlich mehr exakte Ergebnisse. Bei drei Sekunden pro Zug gewann W9 gegen W8 19 Partien und verlor 17. Weitere 17 endeten durch Wiederholung remis und 43 erreichten die Testgrenze.',
   ],
   questions: ['Open questions', 'Offene Fragen'],
   further: [
-    'Can better hen strategies change long games? Can the engine reliably turn distant advantages into wins? Solving the opening, testing against people and certifying perfect play everywhere remain future work.',
-    'Können bessere Strategien der Hennen lange Partien verändern? Kann das Programm langfristige Vorteile zuverlässig verwerten? Die Lösung der Eröffnung, Tests gegen Menschen und der Nachweis perfekten Spiels in jeder Stellung bleiben offen.',
+    'In a studied blockade with foxes on D1 and D5, the hens can avoid losing whichever side moves first. A forced win remains an open question. The computer may choose a different plan from the independently checked defense.',
+    'In einer untersuchten Blockade mit Füchsen auf D1 und D5 können die Hennen eine Niederlage vermeiden, egal wer beginnt. Ob sie gewinnen können, wenn sich die Füchse optimal verteidigen, bleibt offen. Der Computer kann von der unabhängig geprüften Verteidigung abweichen.',
   ],
   tryTable: ['Explore a solved position', 'Gelöste Stellung erkunden'],
 } as const

@@ -8,7 +8,7 @@ import {
   type Move,
   type Position,
 } from '../src/engine/index.ts'
-import { rules } from '../src/exact/schema.ts'
+import { playRules as rules } from '../src/engine/repetition.ts'
 import { Icon, Badge } from '../src/ui/Art.tsx'
 import { label } from '../src/ui/Board.tsx'
 import { useText, type Word } from './language.ts'
@@ -26,6 +26,7 @@ import {
   type Preferences,
 } from './session.ts'
 import { HistoryPanel, Stats, Surface, route, notation, ExportGame, Glyph } from './common.tsx'
+import { Result, reason } from './Result.tsx'
 import { Difficulty } from './Setup.tsx'
 import { useMachine } from './useMachine.ts'
 import { explanation } from './explain.ts'
@@ -264,7 +265,7 @@ export function Play({
       kind: 'hint',
       state: s,
       variant: c.variant,
-      engine: 'classic',
+      engine: 'auto',
       ms: 700,
       recent: recent(h),
     })
@@ -282,6 +283,55 @@ export function Play({
         if (prefs.sound) tap(true)
       }}
     >
+      <Result
+        key={g.date}
+        end={end}
+        human={local ? undefined : g.human}
+        previouslyFinished={
+          h.index < h.entries.length - 1 && !!inspect(h.entries.at(-1)!.state, rules(c.variant)).result
+        }
+      >
+        {(done) => (
+          <>
+            <button
+              className="primary"
+              onClick={() => {
+                done()
+                replacement()
+              }}
+            >
+              <Icon name="restart" />
+              {t('again')}
+            </button>
+            <button
+              onClick={() => {
+                done()
+                replacement(true)
+              }}
+            >
+              <Glyph name="swap" />
+              {t('swap')}
+            </button>
+            <button
+              onClick={() => {
+                done()
+                setup()
+              }}
+            >
+              {t('newGame')}
+            </button>
+            <button
+              onClick={() => {
+                done()
+                analyze(h.index)
+              }}
+            >
+              <Icon name="analysis" />
+              {t('review')}
+            </button>
+          </>
+        )}
+      </Result>
       <div className="board-area">
         <Surface
           prefs={prefs}
@@ -374,15 +424,7 @@ export function Play({
                 </p>
               </div>
             </div>
-            <p>
-              {t(
-                end.reason === 'resign'
-                  ? g.resigned === 'hens'
-                    ? 'resignHens'
-                    : 'resignFoxes'
-                  : end.reason,
-              )}
-            </p>
+            <p>{t(reason(end))}</p>
             <Stats state={partial ?? s} captured={captured} />
             <div className="stack result-actions">
               <button className="primary" onClick={() => replacement()}>
@@ -519,7 +561,7 @@ export function Play({
               ))}
             </div>
           )}
-          {(c.variant !== 'D' ||
+          {(c.variant !== 'R' ||
             positionKey(h.entries[0].state) !== positionKey(createInitialState())) && (
             <p className="minor">
               {t('custom')} · {t(c.variant)}
@@ -531,7 +573,12 @@ export function Play({
               {t('newGame')}
             </button>
             {!i && !preview && !end && (
-              <a className="button intro" aria-label={t('overview')} title={t('overview')} href="#learn">
+              <a
+                className="button intro"
+                aria-label={t('overview')}
+                title={t('overview')}
+                href="#learn"
+              >
                 <Icon name="book" />
               </a>
             )}

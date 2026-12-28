@@ -362,7 +362,7 @@ await run(async (browser, url) => {
     await p.locator('.result').waitFor()
     await check(1)
     out.completed++
-    await click('Play again')
+    await modal.getByRole('button', { name: 'Play again', exact: true }).click()
   }
   assert((await saved()).archive.length >= 5)
   await install(fresh({ ...config, side: 'foxes' }, lessons[4].s))
@@ -375,7 +375,7 @@ await run(async (browser, url) => {
   assert.equal((await check(0)).moves.length, 0)
   await cell('C3').click()
   assert.equal((await check(2)).moves[0], lessons[4].answer)
-  let long = fresh(local, deserializeState('37f.140000000.hens'))
+  let long = fresh({ ...local, variant: 'D' }, deserializeState('37f.140000000.hens'))
   for (let i = 0; i < 80; i++) {
     const m = inspect(at(long.history)).moves.find(
       (m) => code(m) === ['6>7|', '30>31|', '7>6|', '31>30|'][i % 4],
@@ -474,7 +474,7 @@ await run(async (browser, url) => {
   await p.locator('.coords').waitFor()
   assert.equal(await p.locator('.coords text').first().getAttribute('x'), '60')
   assert.equal((await saved()).prefs.analysisCoordinates, false)
-  await p.goto(url + share(start, 'D').replace('v=1', 'v=99'))
+  await p.goto(url + share(start, 'D').replace('v=2', 'v=99'))
   await p.locator('.evaluationBox [role=alert]').waitFor()
   await check(0)
   await p.setViewportSize({ width: 1440, height: 900 })

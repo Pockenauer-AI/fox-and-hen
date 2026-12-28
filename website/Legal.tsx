@@ -106,8 +106,8 @@ export function Legal({
             {contact}
             <p>
               {de
-                ? 'Einzelspiel, Rätsel und KI laufen im Browser. Wir sammeln keine Trainingsdaten und verwenden keine Werbung oder externen Schriftarten. Geteilte Analyselinks enthalten nur Stellung, Regelvariante und Formatversion nach dem #. Wer den Link bekommt, sieht diese Stellung.'
-                : 'Solo play, puzzles and computer decisions run in your browser. We do not collect training data or use advertising or remote fonts. Shared analysis links include only a position, rules and format version after the #. Anyone with the link can see that position.'}
+                ? 'Einzelspiel, Rätsel und KI laufen im Browser. Wir sammeln keine Trainingsdaten und verwenden keine Werbung oder externen Schriftarten. Geteilte Analyselinks enthalten Stellung, Regelvariante, Formatversion und gegebenenfalls Wiederholungszahlen nach dem #. Wer den Link bekommt, sieht diese Stellungen.'
+                : 'Solo play, puzzles and computer decisions run in your browser. We do not collect training data or use advertising or remote fonts. Shared analysis links include the position, rules, format version and any repetition counts after the #. Anyone with the link can see these positions.'}
             </p>
           </section>
           {storage}

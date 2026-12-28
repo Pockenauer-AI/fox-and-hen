@@ -225,6 +225,25 @@ try {
   s = await commit(0, 'RESIGN')
   assert.deepEqual(s.result, { winner: 'hens', reason: 'resign' })
   replay(s)
+  await commit(0, 'REMATCH', { swap: true })
+  await commit(1, 'AGAIN')
+  match++
+  assert.equal(s.variant, 'R')
+  const loop = ['6>7|', '3>0|', '7>6|', '0>3|']
+  for (const [i, move] of ['13>6|', '8>3|', ...loop, ...loop].entries()) {
+    s = await commit(i % 2, 'MOVE', { move })
+    if (i === 5) {
+      await disconnect()
+      runtime = await server({ persist })
+      await connect(0)
+      await connect(1)
+    }
+    assert.equal('visits' in s, false)
+    if (i < 9) assert.equal(s.result, null)
+  }
+  assert.deepEqual(s.result, { winner: 'draw', reason: 'threefold' })
+  await reject(0, 'MOVE', { move: '6>7|' })
+  report.threefoldAfterRestore = true
   for (const [i, p, c] of [
     [0, 'a'.repeat(513), 1009],
     [1, '{', 1008],

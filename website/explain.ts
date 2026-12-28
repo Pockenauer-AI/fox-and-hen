@@ -7,7 +7,8 @@ import {
   type Move,
   type Side,
 } from '../src/engine/index.ts'
-import { win, code, rules, type Variant } from '../src/exact/schema.ts'
+import { win, code } from '../src/exact/schema.ts'
+import { playRules as rules, type PlayVariant as Variant } from '../src/engine/repetition.ts'
 import type { Translate, Word } from './language.ts'
 import type { Decision } from './protocol.ts'
 export function explanation(t: Translate, s: GameState, v: Variant, d: Decision) {
@@ -19,7 +20,8 @@ export function explanation(t: Translate, s: GameState, v: Variant, d: Decision)
   const facts: string[] = []
   if (m.captures.length)
     facts.push(t(m.captures.length === 1 ? 'takenOne' : 'takenSeveral', m.captures.length))
-  if (reply.result) facts.push(t(reply.result.reason))
+  if (reply.result)
+    facts.push(t(reply.result.reason === 'threefold' ? 'repeatReason' : reply.result.reason))
   else if (d.assurance === 'exact') {
     if (d.outcome === 'DRAW') facts.push(t('keepDraw'))
     else if (d.dtm) facts.push(d.outcome === win(s.turn) ? t('forceWin', d.dtm) : t('delay'))
@@ -38,6 +40,7 @@ export function explanation(t: Translate, s: GameState, v: Variant, d: Decision)
         ? t('favoured', d.depth)
         : t(reply.moves.length === 1 ? 'uniqueReply' : 'replyCount', reply.moves.length),
     )
+  if (v === 'R' && d.engine === 'D') facts.push(t('transferred'))
   return facts.join(' ')
 }
 // This is a display scale, in each evaluator's own units. Positive always favours hens.

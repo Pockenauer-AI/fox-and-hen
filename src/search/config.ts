@@ -54,10 +54,14 @@ export type Options = Partial<Settings> & {
     aspiration?: number
     buckets?: boolean
     group?: boolean
+    prioritize?: (s: import('../engine/index.ts').GameState, move: Move, ply: number) => number
+    extend?: (s: import('../engine/index.ts').GameState) => boolean
     recent?: readonly string[]
     tableMaterialCeiling?: number
     evaluate?: (s: import('../engine/index.ts').GameState, m: readonly Move[]) => number
   }
+  // Explicit projection of verified D facts under the repetition transfer theorem.
+  transfer?: import('../integration/evidence.ts').Probe
   regional?: import('../integration/evidence.ts').Probe
   table?: Verified
   signal?: AbortSignal
@@ -153,4 +157,11 @@ export type Iteration = Line & {
   ms: number
 }
 export type Reason =
-  'depth' | 'time' | 'nodes' | 'qNodes' | 'cancelled' | 'terminal' | 'verified' | 'unsupported'
+  | 'depth'
+  | 'time'
+  | 'nodes'
+  | 'qNodes'
+  | 'cancelled'
+  | 'terminal'
+  | 'verified'
+  | 'unsupported'

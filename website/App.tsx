@@ -1,6 +1,6 @@
 import { lazy, Suspense, Component, useEffect, useState, useMemo, type ReactNode } from 'react'
 import { type GameState } from '../src/engine/index.ts'
-import { type Variant } from '../src/exact/schema.ts'
+import { type PlayVariant as Variant } from '../src/engine/repetition.ts'
 import { Badge, Icon } from '../src/ui/Art.tsx'
 import { Landscape } from '../src/ui/Landscape.tsx'
 import { Text, translator, type Word } from './language.ts'
@@ -402,7 +402,7 @@ export function App() {
               side: 'hens',
               level: 'beginner',
               engine: 'auto',
-              variant: 'D',
+              variant: 'R',
               book: false,
             })
           }

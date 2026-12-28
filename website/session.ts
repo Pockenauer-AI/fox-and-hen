@@ -1,18 +1,21 @@
 import {
   createInitialState,
   deserializeState,
+  serializeState,
+  startPosition,
   positionKey,
   inspect,
   type GameState,
   type Side,
   type Move,
 } from '../src/engine/index.ts'
-import { code, rules, type Variant } from '../src/exact/schema.ts'
+import { code } from '../src/exact/schema.ts'
+import { playRules as rules, type PlayVariant as Variant } from '../src/engine/repetition.ts'
 import { begin, push, seek, type History } from '../src/ui/history.ts'
 
 export const levels = ['beginner', 'easy', 'intermediate', 'hard', 'expert', 'master'] as const
 export const engines = ['auto', 'classic', 'fast', 'neural', 'specialist'] as const
-export const variants = ['D', 'F', 'E'] as const
+export const variants = ['R', 'D', 'F', 'E'] as const
 export type Level = (typeof levels)[number]
 export type Engine = (typeof engines)[number]
 export type Config = {
@@ -36,7 +39,15 @@ export type Preferences = {
   defaults: Config
   lesson: number
 }
-export type Match = { config: Config; human: Side; history: History; resigned?: Side; date: number }
+type OnlineFinish = { reason: 'resign'; winner: Side } | { reason: 'agreement'; winner: 'draw' }
+export type Match = {
+  onlineResult?: OnlineFinish
+  config: Config
+  human: Side
+  history: History
+  resigned?: Side
+  date: number
+}
 export const initial: Preferences = {
   lang: 'en',
   sound: false,
@@ -53,7 +64,7 @@ export const initial: Preferences = {
     side: 'hens',
     level: 'intermediate',
     engine: 'auto',
-    variant: 'D',
+    variant: 'R',
     book: false,
   },
 }
@@ -67,15 +78,21 @@ export function fresh(
   return {
     config,
     human: config.side === 'random' ? (rng() < 0.5 ? 'hens' : 'foxes') : config.side,
-    history: begin(start),
+    history: begin(
+      config.variant === 'R' && start.visits ? start : startPosition(start, rules(config.variant)),
+    ),
     date: Date.now(),
   }
 }
-export const restart = (g: Match) => ({ ...fresh(g.config, g.history.entries[0].state), human: g.human })
+export const restart = (g: Match) => ({
+  ...fresh(g.config, g.history.entries[0].state),
+  human: g.human,
+})
 export const outcome = (g: Match) =>
-  g.resigned
+  g.onlineResult ??
+  (g.resigned
     ? { winner: other(g.resigned), reason: 'resign' as const }
-    : inspect(at(g.history), rules(g.config.variant)).result
+    : inspect(at(g.history), rules(g.config.variant)).result)
 export const auto = (g: Match) =>
   g.config.mode === 'computer' && at(g.history).turn !== g.human && !outcome(g)
 export const play = (g: Match, m: Move): Match => {
@@ -85,7 +102,7 @@ export const play = (g: Match, m: Move): Match => {
 export function step(g: Match, delta: -1 | 1) {
   const h = g.history
   let i = h.index + delta
-  if (g.resigned || !h.entries[i]) return g
+  if (g.onlineResult || g.resigned || !h.entries[i]) return g
   if (g.config.mode === 'computer') {
     while (h.entries[i].state.turn !== g.human && h.entries[i + delta]) i += delta
     if (delta < 0 && h.entries[i].state.turn !== g.human) return g
@@ -132,30 +149,39 @@ export function parsePosition(text: string) {
   check(!s.visits)
   return s
 }
+function parseStart(text: string, v: Variant) {
+  if (v !== 'R') return parsePosition(text)
+  check(text.length <= 85000)
+  const s = deserializeState(text)
+  check(s.visits && Object.keys(s.visits).length <= limit + 1 && serializeState(s) === text)
+  return s
+}
 export function pack(g: Match, save = false) {
   const h = g.history
   return {
-    format: 'fox-hen/1',
+    format: 'fox-hen/2',
     config: g.config,
     human: g.human,
-    start: positionKey(h.entries[0].state),
+    start: serializeState(h.entries[0].state),
     moves: h.entries.slice(1, save ? undefined : h.index + 1).map((x) => code(x.move!)),
     index: h.index,
     resigned: g.resigned,
+    onlineResult: g.onlineResult,
     date: g.date,
   }
 }
 export function unpack(doc: unknown): Match {
   const x = doc as ReturnType<typeof pack>
   check(
-    x?.format === 'fox-hen/1' &&
+    (x?.format === 'fox-hen/1' || x?.format === 'fox-hen/2') &&
       typeof x.start === 'string' &&
       Array.isArray(x.moves) &&
       x.moves.length <= limit,
   )
   const cfg = config(x.config)
   check((x.human === 'hens' || x.human === 'foxes') && (cfg.side === 'random' || x.human === cfg.side))
-  const history = begin(parsePosition(x.start)),
+  check(x.format !== 'fox-hen/1' || cfg.variant !== 'R')
+  const history = begin(parseStart(x.start, cfg.variant)),
     r = rules(cfg.variant)
   for (const token of x.moves) {
     check(typeof token === 'string' && token.length <= 100)
@@ -176,6 +202,21 @@ export function unpack(doc: unknown): Match {
   if (x.resigned !== undefined) {
     check(index === history.index && !outcome(g) && x.resigned === resign(g).resigned)
     g.resigned = x.resigned
+  }
+  // A room may resign out of turn. Never use an imported room declaration
+  // to override the replayed rules, or to send anything back to the server.
+  const recorded = x.onlineResult
+  if (recorded != null) {
+    check(cfg.mode === 'local' && index === history.index && !g.resigned)
+    const actual = outcome(g)
+    if (actual) check(actual.reason === recorded.reason && actual.winner === recorded.winner)
+    else {
+      check(
+        (recorded.reason === 'resign' && ['hens', 'foxes'].includes(recorded.winner)) ||
+          (recorded.reason === 'agreement' && recorded.winner === 'draw'),
+      )
+      g.onlineResult = { reason: recorded.reason, winner: recorded.winner } as OnlineFinish
+    }
   }
   return g
 }
@@ -217,7 +258,7 @@ export function restore(get = () => localStorage.getItem(key)): Store {
     if (raw) {
       check(raw.length < 4_000_000)
       const x = JSON.parse(raw)
-      check(x.version === 1)
+      check(x.version === 1 || (x.version === 2 && x.game && x.prefs))
       prefs = readPrefs(x.prefs)
       if (Array.isArray(x.archive))
         for (const item of x.archive.slice(0, 12)) {
@@ -244,7 +285,7 @@ export function persist(
     if (g.history.entries.length > limit + 1) return false
     write(
       JSON.stringify({
-        version: 1,
+        version: 2,
         prefs,
         game: pack(g, true),
         archive: list.slice(0, 12).map((x) => pack(x)),
@@ -259,11 +300,15 @@ export function archiveGame(list: Match[], g: Match) {
   return [g, ...list.filter((x) => x.date !== g.date)].slice(0, 12)
 }
 export function share(s: GameState, v: Variant) {
-  return '#analysis?' + new URLSearchParams({ v: '1', rules: v, p: positionKey(s) })
+  return '#analysis?' + new URLSearchParams({ v: '2', rules: v, p: serializeState(s) })
 }
 export function shared(hash: string) {
   const p = new URLSearchParams(hash.split('?')[1]),
     variant = p.get('rules') as Variant
-  check(p.get('v') === '1' && variants.includes(variant) && p.has('p'))
-  return { variant, state: parsePosition(p.get('p')!) }
+  check(
+    (p.get('v') === '2' || (p.get('v') === '1' && variant !== 'R')) &&
+      variants.includes(variant) &&
+      p.has('p'),
+  )
+  return { variant, state: parseStart(p.get('p')!, variant) }
 }

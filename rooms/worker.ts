@@ -203,7 +203,8 @@ export class MatchRoom {
       return reply(200, { id: r.id, expires: r.expires })
     }
     if (!r) return reply(410)
-    if (p.op === 'check') return r.keys[1] ? reply(409) : reply(200, { side: opposite(r.host) })
+    if (p.op === 'check')
+      return r.keys[1] ? reply(409) : reply(200, { side: opposite(r.host), variant: r.variant ?? 'D' })
     const next = join(r, hash)
     if (!next) return reply(409)
     await this.ctx.storage.put('state', next)

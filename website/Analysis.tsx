@@ -2,11 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import {
   inspect,
   positionKey,
+  serializeState,
   createInitialState,
   type Move,
   type GameState,
 } from '../src/engine/index.ts'
-import { code, rules, type Variant } from '../src/exact/schema.ts'
+import { reason } from './Result.tsx'
+import { descend } from '../src/engine/repetition.ts'
+import { code } from '../src/exact/schema.ts'
+import { playRules as rules, type PlayVariant as Variant } from '../src/engine/repetition.ts'
 import { begin, push, seek, type History } from '../src/ui/history.ts'
 import { Badge, Icon } from '../src/ui/Art.tsx'
 import { useText } from './language.ts'
@@ -37,7 +41,7 @@ export function Analysis({ source, index, invalid, prefs, setup, paused }: Props
   const [draft, edit] = useState<Draft>(),
     [bad, warn] = useState(invalid)
   const [preset, pick] = useState<keyof typeof times>('quick'),
-    [engine, choose] = useState<EngineName>('classic')
+    [engine, choose] = useState<EngineName>(source.config.variant === 'R' ? 'auto' : 'classic')
   const [custom, clock] = useState(1500),
     [nodes, ceiling] = useState(5000000),
     [book, read] = useState(false),
@@ -72,14 +76,17 @@ export function Analysis({ source, index, invalid, prefs, setup, paused }: Props
     recent: recent(hist),
   })
   const key = (x: Job) =>
-    JSON.stringify([v, positionKey(x.state), x.recent, x.engine, x.ms, x.nodes, x.book])
+    JSON.stringify([v, serializeState(x.state), x.recent, x.engine, x.ms, x.nodes, x.book])
   const id = key(job(live)) + '|' + preset + '|' + cursor + '|' + (branch?.index ?? 0)
   const report = branch ? undefined : reports.find((x) => x.index === cursor)?.d
   // A budget change is allowed to refine the same question. Position, branch,
   // evaluator, rules, recent history and limits other than time must still match.
   const scope = key(job(live, 0)) + '|' + cursor + '|' + (branch?.index ?? 0)
   const retained = single?.key === scope ? single.d : report
-  const d = preferCompleted(retained, batch === undefined && !machine.error ? machine.result : undefined)
+  const d = preferCompleted(
+    retained,
+    batch === undefined && !machine.error ? machine.result : undefined,
+  )
   const suggestion = preview ?? d?.move
   const show = (a: Decision, k: string) => {
     if (!a.limited && a.assurance !== 'fallback') {
@@ -122,7 +129,7 @@ export function Analysis({ source, index, invalid, prefs, setup, paused }: Props
     warn(false)
     record([])
     finish(false)
-    choose('classic')
+    choose(next.config.variant === 'R' ? 'auto' : 'classic')
     read(false)
     window.history.replaceState(null, '', '#analysis')
   }
@@ -178,7 +185,7 @@ export function Analysis({ source, index, invalid, prefs, setup, paused }: Props
   }
   const rating = d && played && compare(d, played, s.turn)
   const view = branch ? branch.entries[branch.index] : entry
-  const here = branch ? { ...g, history: live, resigned: undefined } : g
+  const here = branch ? { ...g, history: live, resigned: undefined, onlineResult: undefined } : g
   const customStart = positionKey(h.entries[0].state) !== positionKey(createInitialState())
   const focusBoard = () => document.querySelector('.board-area')?.scrollIntoView({ block: 'nearest' })
   return (
@@ -247,6 +254,15 @@ export function Analysis({ source, index, invalid, prefs, setup, paused }: Props
         )}
       </div>
       <aside>
+        {v === 'R' && (
+          <p className="minor">
+            {t(
+              Object.keys(s.visits!).length === 1 && s.visits![positionKey(s)] === 1
+                ? 'freshHistory'
+                : 'knownHistory',
+            )}
+          </p>
+        )}
         {draft ? (
           <Editor
             draft={draft}
@@ -278,7 +294,7 @@ export function Analysis({ source, index, invalid, prefs, setup, paused }: Props
                   <strong>
                     {t(end.winner === 'hens' ? 'henWin' : end.winner === 'foxes' ? 'foxWin' : 'draw')}
                   </strong>
-                  <p>{t(end.reason)}</p>
+                  <p>{t(reason(end))}</p>
                 </div>
               ) : (
                 <Assessment d={d} busy={machine.busy} side={s.turn} />
@@ -288,6 +304,8 @@ export function Analysis({ source, index, invalid, prefs, setup, paused }: Props
                   {t('taskError')}
                 </p>
               )}
+              {v === 'R' && d?.engine === 'D' && <p className="minor">{t('transferred')}</p>}
+              {d?.historyLimited && <p className="minor">{t('conditional')}</p>}
               {d?.limited && (
                 <p className="problem">
                   {t(
@@ -372,7 +390,11 @@ export function Analysis({ source, index, invalid, prefs, setup, paused }: Props
                   </div>
                 ) : (
                   <b>
-                    {g.resigned ? t(g.resigned === 'hens' ? 'resignHens' : 'resignFoxes') : t('end')}
+                    {g.onlineResult
+                      ? t(reason(g.onlineResult))
+                      : g.resigned
+                        ? t(g.resigned === 'hens' ? 'resignHens' : 'resignFoxes')
+                        : t('end')}
                   </b>
                 )}
               </section>
@@ -402,7 +424,12 @@ export function Analysis({ source, index, invalid, prefs, setup, paused }: Props
                 <summary>{t('advanced')}</summary>
                 <Select
                   name="engine"
-                  options={[...engines.slice(1, v === 'D' ? undefined : 3), 'certified'] as EngineName[]}
+                  options={
+                    [
+                      ...engines.slice(v === 'R' ? 0 : 1, v === 'D' || v === 'R' ? undefined : 3),
+                      'certified',
+                    ] as EngineName[]
+                  }
                   value={engine}
                   set={(x) => {
                     stop()
@@ -422,7 +449,7 @@ export function Analysis({ source, index, invalid, prefs, setup, paused }: Props
                     }}
                   />
                 </label>
-                {v === 'D' && engine !== 'certified' && (
+                {(v === 'D' || v === 'R') && engine !== 'certified' && (
                   <Toggle
                     name="book"
                     value={book}
@@ -513,6 +540,8 @@ function Suggestions({
   const [all, toggle] = useState(false)
   useEffect(() => toggle(false), [s])
   const rows = d && d.assurance !== 'fallback' ? d.lines : []
+  const repeats = (m: Move) =>
+    v === 'R' && inspect(descend(s, m), rules(v)).result?.reason === 'threefold'
   const extras = moves.filter((m) => !rows.some((x) => code(x.move) === code(m)))
   const selected = (m: Move) => !!preview && code(preview) === code(m)
   const shown = all ? rows : rows.slice(0, 3)
@@ -535,11 +564,13 @@ function Suggestions({
               {comparable && <small>{i + 1}.</small>}
               <b>{notation(a.move)}</b>
               <span>
-                {a.outcome
-                  ? t(a.outcome) + (a.dtm ? ' · ' + a.dtm : '')
-                  : a.score !== undefined
-                    ? score(a.score)
-                    : t(d!.assurance)}
+                {repeats(a.move)
+                  ? t('threefold')
+                  : a.outcome
+                    ? t(a.outcome) + (a.dtm ? ' · ' + a.dtm : '')
+                    : a.score !== undefined
+                      ? score(a.score)
+                      : t(d!.assurance)}
               </span>
               {selected(a.move) && <Glyph name="next" />}
             </button>
@@ -552,6 +583,7 @@ function Suggestions({
           {extras.map((m) => (
             <button className="option" aria-pressed={selected(m)} key={code(m)} onClick={() => mark(m)}>
               <b>{notation(m)}</b>
+              {repeats(m) && <span>{t('threefold')}</span>}
             </button>
           ))}
         </div>
@@ -562,7 +594,11 @@ function Suggestions({
           {t('addVariation', notation(preview))}
         </button>
       )}
-      {d?.move && selected(d.move) && <p>{explanation(t, s, v, d)}</p>}
+      {preview && repeats(preview) ? (
+        <p>{t('repeatReason')}</p>
+      ) : (
+        d?.move && selected(d.move) && <p>{explanation(t, s, v, d)}</p>
+      )}
       {(extras.length > 0 || rows.length > 3) && (
         <button
           aria-expanded={all}

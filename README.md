@@ -1,15 +1,16 @@
 # Fox & Hen
 
-Can two foxes stop twenty hens from taking the henhouse? Play this traditional asymmetric strategy game, then use the same board to find out which moves a search engine prefers and which moves have a mathematical proof.
+**[Play Fox & Hen online](https://fox-and-hen.pages.dev/)** · [Daily puzzle](https://fox-and-hen.pages.dev/#puzzles) · [Research](https://fox-and-hen.pages.dev/#research)
 
-[Play online](https://fox-and-hen.pages.dev/) · [Explore the research](https://fox-and-hen.pages.dev/#research) · [How puzzles are verified](docs/PUZZLE_ARCHITECTURE.md)
+Can two foxes stop twenty hens from taking the henhouse? Play either side of this asymmetric strategy game and explore which moves the computer can prove.
 
 ![Fox & Hen on the wooden board, with the current position and game controls](docs/play.png)
 
 ## Features
 
-- Play either side against six AI levels, share a board locally or invite a friend to a private online room. Rooms need no player accounts.
-- Solve **384 independently verified puzzles** across eight categories. The daily challenge changes at midnight UTC. A slower winning move gets different feedback from a losing one.
+- Choose from **six AI levels**, play on the same board or invite a friend to a private online room. No account is required. Master searches for up to three seconds per move, plus any time needed to load evidence.
+- Solve **384 independently verified Classic D puzzles** across eight categories. The daily challenge changes at midnight UTC. A slower winning move gets different feedback from a losing one.
+- Standard R is the default. Threefold repetition of the same board with the same player to move ends the game in a draw. Classic D allows continued play. Older games and rooms keep their rules.
 - Ask for a hint, explore a position, follow a suggested line or review an entire game.
 - Learn through eight interactive lessons. Switch between English and German and choose whether to save progress on this device.
 
@@ -21,9 +22,15 @@ The browser runs iterative alpha–beta search in a Web Worker. Transposition ta
 
 ## Mathematical research
 
-Ten complete endgame regions contain **2,572,458 exactly solved positions**, including **300,580 proven draws**. Folding left-right reflections reduces the inventory to **1,287,304 canonical classes**. The longest exact fox win in these regions takes 69 complete turns against optimal defense.
+W9 covers **335,327,020 exactly solved Classic D positions**, including **81,961,255 proven draws**. Left-right reflection reduces this to **167,695,794 classes**. The longest verified wins take **122 turns for foxes** and **67 for hens** against optimal defense. A turn includes every jump in a capture sequence.
 
-The research pipeline checks the endgame evidence and 145 additional local proof roots independently. The browser distinguishes exact outcomes, proven upper bounds and heuristic estimates. **The standard opening remains unsolved.** This distribution contains the packed results and puzzle verifier. The full research archives stay separate.
+This is 14.09 times the W8 inventory and 130.35 times the W7 inventory. Independent checks covered over 1.23 billion representative moves across 439 new regions. The browser checks the history before applying a Classic result to a Standard game.
+
+The original table and 62 optional packs total 53,841,740 compressed bytes. The browser loads evidence on demand and verifies its integrity. The 59 new packs share a 32 MiB decoded cache. Play can continue with a legal estimate if optional data is unavailable.
+
+**H8V remains the practical evaluator** for assisted Standard play. H9 studied 100,000 new Standard self-play games, 220,000 distinct blockade exercises and about 6.6 million distinct training states. Nineteen CUDA runs took 30 minutes and 38 seconds. The newer models showed no conclusive advantage in timed games. The main gain comes from broader exact coverage.
+
+Another 145 local proof roots are counted separately. In a studied D1 blockade, the hens can avoid losing with either side to move. A forced win remains unproved, and the playing engine may choose a different strategy. **The standard opening remains unsolved.**
 
 ## Getting started
 

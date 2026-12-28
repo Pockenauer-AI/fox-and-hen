@@ -12,6 +12,7 @@ import { useText, type Word } from './language.ts'
 import { share, type Preferences } from './session.ts'
 import { Surface, Glyph, notation } from './common.tsx'
 import { lessons } from './lessons.ts'
+import { coverage } from './coverage.ts'
 import { release } from './release.ts'
 
 type Props = { prefs: Preferences; progress: (x: number) => void; start: () => void }
@@ -26,7 +27,11 @@ export function Learn({ prefs, progress, start }: Props) {
   const lesson = lessons[index],
     illegal = lesson && 'illegal' in lesson
   const move = lesson && inspect(lesson.s).moves.find((m) => code(m) === lesson.answer)
-  const state = lesson ? (done && move ? applyMove(lesson.s, move) : lesson.s) : createInitialState()
+  const state = lesson
+    ? done && move
+      ? applyMove(lesson.s, move)
+      : lesson.s
+    : createInitialState()
   function go(i: number) {
     const n = i >= lessons.length ? -1 : i
     reset((x) => x + 1)
@@ -174,7 +179,11 @@ export function Learn({ prefs, progress, start }: Props) {
             <section className="lessons">
               <h2>{t('chooseLesson')}</h2>
               {lessons.map((l, i) => (
-                <button key={i} aria-current={index === i ? 'step' : undefined} onClick={() => go(i)}>
+                <button
+                  key={i}
+                  aria-current={index === i ? 'step' : undefined}
+                  onClick={() => go(i)}
+                >
                   <small>{i + 1}</small>
                   {t(l.name)}
                 </button>
@@ -205,11 +214,11 @@ export function Research({ lang }: { lang: string }) {
   const t = useText(),
     number = new Intl.NumberFormat(lang)
   const metrics = {
-    raw: release.raw,
-    canonical: release.canonical,
-    draws: release.draws,
-    domains: release.domains.length,
-    longest: release.longest,
+    raw: coverage.raw,
+    canonical: coverage.canonical,
+    draws: coverage.draws,
+    domains: coverage.regions,
+    longest: coverage.longest,
     roots: release.roots,
   }
   return (

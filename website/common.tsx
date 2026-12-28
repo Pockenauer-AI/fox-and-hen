@@ -14,7 +14,7 @@ import {
   type Move,
   type GameState,
 } from '../src/engine/index.ts'
-import { rules, type Variant } from '../src/exact/schema.ts'
+import { playRules as rules, type PlayVariant as Variant } from '../src/engine/repetition.ts'
 import { useText, type Word } from './language.ts'
 import { pack, type Match, type Preferences } from './session.ts'
 

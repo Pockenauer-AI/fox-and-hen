@@ -8,6 +8,7 @@ import {
   type GameResult,
 } from '../src/engine/index.ts'
 import { code } from '../src/exact/schema.ts'
+import { playRules, relevant } from '../src/engine/repetition.ts'
 export const lifetime = 86400000
 export const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
 export const validCode = (s: unknown): s is string =>
@@ -16,9 +17,12 @@ export const validToken = (s: unknown): s is string => typeof s === 'string' && 
 export type Seat = 0 | 1
 export const opposite = (side: Side): Side => (side === 'hens' ? 'foxes' : 'hens')
 export type Finish =
-  GameResult | { reason: 'resign'; winner: Side } | { reason: 'agreement'; winner: 'draw' }
+  | GameResult
+  | { reason: 'resign'; winner: Side }
+  | { reason: 'agreement'; winner: 'draw' }
 export type Board = {
   v: 1
+  variant?: 'R'
   id: string
   rev: number
   match: number
@@ -32,7 +36,7 @@ export type Board = {
   offer?: Seat
   again?: { by: Seat; swap: boolean }
 }
-export type Room = Board & { keys: [string, string?] }
+export type Room = Board & { visits?: Readonly<Record<string, number>>; keys: [string, string?] }
 export type Snapshot = Board & { seat: Seat; joined: boolean; connected: boolean; rejected?: boolean }
 export function side(board: Board, seat: Seat) {
   return seat === 0 ? board.host : opposite(board.host)
@@ -41,6 +45,7 @@ export function start(id: string, key: string, host: Side, now: number): Room {
   const initial = positionKey(createInitialState())
   return {
     v: 1,
+    variant: 'R',
     id,
     rev: 0,
     match: 1,
@@ -59,7 +64,7 @@ export function join(r: Room, digest: string): Room | undefined {
   return { ...r, keys: [r.keys[0], digest], rev: r.rev + 1 }
 }
 export function view(r: Room, seat: Seat, connected: boolean): Snapshot {
-  const { keys, ...state } = r
+  const { keys, visits: _counts, ...state } = r
   return { ...state, seat, connected, joined: !!keys[1] }
 }
 export type Op = 'MOVE' | 'RESIGN' | 'OFFER' | 'DECLINE' | 'ACCEPT' | 'REMATCH' | 'AGAIN'
@@ -95,6 +100,7 @@ export function transition(r: Room, seat: Seat, input: unknown, now: number): Ro
         match: r.match + 1,
         host: r.again.swap ? opposite(r.host) : r.host,
         position: r.start,
+        visits: undefined,
         moves: [],
         result: null,
         again: undefined,
@@ -112,16 +118,21 @@ export function transition(r: Room, seat: Seat, input: unknown, now: number): Ro
     if (q.op === 'DECLINE') return { ...next, offer: undefined }
   }
   if (q.op !== 'MOVE' || r.moves.length >= 2000 || typeof q.move !== 'string') return
-  const state = deserializeState(r.position)
+  const rules = playRules(r.variant ?? 'D')
+  const state = {
+    ...deserializeState(r.position),
+    visits: r.variant ? (r.visits ?? { [r.position]: 1 }) : undefined,
+  }
   if (state.turn !== actor) return
-  const m = inspect(state).moves.find((m) => code(m) === q.move)
+  const m = inspect(state, rules).moves.find((m) => code(m) === q.move)
   if (!m) return
-  const after = applyMove(state, m)
+  const after = relevant(applyMove(state, m, rules))
   return {
     ...next,
     moves: [...r.moves, q.move],
     position: positionKey(after),
-    result: inspect(after).result,
+    visits: after.visits,
+    result: inspect(after, rules).result,
     offer: undefined,
   }
 }

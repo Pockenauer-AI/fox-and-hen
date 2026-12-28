@@ -10,7 +10,7 @@ import {
   type GameState,
   type Position,
 } from '../src/engine/index.ts'
-import { rules, type Variant } from '../src/exact/schema.ts'
+import { playRules as rules, type PlayVariant as Variant } from '../src/engine/repetition.ts'
 import { Icon } from '../src/ui/Art.tsx'
 import { useText, type Word } from './language.ts'
 import { Copy, ExportGame, Select, Glyph } from './common.tsx'
@@ -52,7 +52,7 @@ export function Editor({
   const t = useText(),
     { p, variant } = d
   const invalid = count(p.foxes) !== 2 ? 'needFoxes' : count(p.hens) > 20 ? 'tooMany' : undefined
-  const terminal = !invalid && inspect(p, rules(variant)).result
+  const terminal = !invalid && inspect(startPosition(p,rules(variant)), rules(variant)).result
   const position = (p: Position) => set({ ...d, p, from: undefined, error: undefined })
   return (
     <section className="workshop stack">

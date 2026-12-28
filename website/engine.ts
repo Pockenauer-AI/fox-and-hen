@@ -8,14 +8,18 @@ import {
   type GameState,
   type Side,
 } from '../src/engine/index.ts'
-import { win, code, rules, type Outcome } from '../src/exact/schema.ts'
+import { win, code, type Outcome } from '../src/exact/schema.ts'
+import { playRules as rules } from '../src/engine/repetition.ts'
+import { placement, relevant, rankTransfers } from '../src/engine/repetition.ts'
 import { raw } from '../src/perf/moves.ts'
 import { RandomAgent, seededRandom } from '../src/agents/Agent.ts'
 import { search } from '../src/search/search.ts'
 import type { Iteration } from '../src/search/config.ts'
 import { compile as h7 } from '../reinforcement/model.ts'
 import { compile as h6 } from '../learning/h6.ts'
-import { evidence, bookEntry, json } from './evidence.ts'
+import { compileValue } from './h8.ts'
+import { evidence, bookEntry, json, valueWeights } from './evidence.ts'
+import { houseWin } from './tactics.ts'
 import { release } from './release.ts'
 import {
   strengthPolicy,
@@ -26,6 +30,7 @@ import {
   type SourceState,
 } from './protocol.ts'
 
+let value: ReturnType<typeof compileValue> | undefined
 let net: ReturnType<typeof h7> | undefined, specialist: ReturnType<typeof h6> | undefined
 type ExactLine = Line & { outcome: Outcome; dtm: number | null }
 export function rank(side: Side, a: ExactLine, b: ExactLine) {
@@ -58,11 +63,12 @@ export async function decide(
   const start = performance.now(),
     v = j.variant,
     r = rules(v)
-  if (j.state.visits) throw Error('Unsupported history')
-  const s = startPosition(j.state, r),
+  if (!!j.state.visits !== r.threefold) throw Error('Mismatched history')
+  const s = r.threefold ? relevant(j.state) : startPosition(j.state, r),
     root = positionKey(s),
     { moves, result } = inspect(s, r),
     side = s.turn
+  let historyLimited = false
   let limited = false,
     source: SourceState = 'notRequested'
   const finish = (
@@ -79,6 +85,7 @@ export async function decide(
     hits: 0,
     source,
     limited,
+    historyLimited,
     ...fields,
     elapsed: performance.now() - start,
   })
@@ -97,26 +104,42 @@ export async function decide(
       'random',
       direct(new RandomAgent().selectMove(s, moves, { rules: r, random: rng })),
     )
+  const ms = Math.min(30000, Math.max(1, Math.floor(j.ms ?? clocks[level])))
+  let spent = 0
   const children = moves.map((m) => applyMove(s, m, r))
   let table: Awaited<ReturnType<typeof evidence>>['table']
   let broken = false
   if (assisted) {
-    const material = count(s.hens) <= 12 || children.some((b) => count(b.hens) <= 10)
-    const support = v === 'D' ? await evidence(material, notice) : undefined
+    const material = count(s.hens) <= 13 || children.some((b) => count(b.hens) <= 13)
+    const support =
+      v === 'D' || v === 'R' ? await evidence(material, notice, [s, ...children]) : undefined
     table = support?.table
     const local = support?.local
     source = support?.failed ?? (support ? 'outside' : 'unsupportedRules')
     limited = !!support?.failed
+    const base = table?.lookup(raw(placement(s)))
+    const exact = rankTransfers(s) ? base : undefined
+    historyLimited =
+      v === 'R' && !rankTransfers(s) && !!(base || local?.(root)) && base?.label !== 'DRAW'
+    const rootProof = table?.proof(raw(placement(s)))
     const fact = (b: GameState): { label: Outcome; dtm: number | null } | undefined => {
       const end = inspect(b, r).result
       if (end)
         return end.winner === 'draw'
           ? { label: 'DRAW' as const, dtm: null }
           : { label: win(end.winner), dtm: 0 }
-      return table?.lookup(raw(b))
+      const f = table?.lookup(raw(placement(b)))
+      // A strict rank-decreasing D edge cannot return to a double root
+      // before reaching its terminal. Slower alternatives need a separate check.
+      const descending =
+        exact &&
+        f?.label === exact.label &&
+        f.dtm !== null &&
+        exact.dtm !== null &&
+        f.dtm < exact.dtm
+      return f && (f.label === 'DRAW' || descending || rankTransfers(relevant(b))) ? f : undefined
     }
-    const exact = table?.lookup(raw(s)),
-      policy = local?.(root)
+    const policy = rankTransfers(s) ? local?.(root) : undefined
     const lines: ExactLine[] = []
     for (const [i, b] of children.entries()) {
       const x = fact(b)
@@ -130,15 +153,31 @@ export async function decide(
     }
     lines.sort((a, b) => rank(side, a, b))
     const top = lines[0]
+    const childProof = top && table?.proof(raw(placement(children[moves.indexOf(top.move)])))
+    if (base?.label === 'DRAW' && top?.outcome === 'DRAW')
+      return finish('exact', 'D', {
+        move: top.move,
+        lines,
+        pv: top.pv,
+        outcome: 'DRAW',
+        dtm: null,
+        hits: 1,
+        proof: rootProof,
+        source: support?.failed ?? 'ready',
+      })
     if (exact) {
-      if (lines.length === moves.length && top.outcome === exact.label && top.dtm === exact.dtm) {
+      if (
+        (lines.length === moves.length || (s.visits?.[root] === 2 && exact.label === win(side))) &&
+        top?.outcome === exact.label &&
+        top.dtm === exact.dtm
+      ) {
         return finish('exact', 'D', {
           move: top.move,
           lines,
           pv: top.pv,
           outcome: top.outcome,
           dtm: top.dtm,
-          proof: release.sha.table,
+          proof: rootProof,
           hits: 1,
           source: support?.failed ?? 'ready',
         })
@@ -147,7 +186,7 @@ export async function decide(
       limited = true
       source = 'verificationFailed'
     }
-    if (policy) {
+    if (policy && (policy.dtm !== null || s.visits?.[root] !== 2)) {
       const m = match(moves, policy.action)
       return finish(policy.dtm === null ? 'winning' : 'exact', 'D', {
         ...direct(m),
@@ -166,11 +205,23 @@ export async function decide(
         dtm: 1,
         proof: 'rules',
       })
+    if (v === 'R') {
+      const t = performance.now()
+      const m = houseWin(s, moves, children, t + Math.min(ms / 5, 25))
+      spent = performance.now() - t
+      if (m)
+        return finish('winning', 'rules', {
+          ...direct(m),
+          outcome: 'HEN_WIN',
+          upper: 3,
+          proof: 'rules',
+        })
+    }
     if (!broken && support) {
       if (side === 'foxes')
         for (const [i, b] of children.entries()) {
-          const q = local?.(positionKey(b))
-          if (q)
+          const q = !inspect(b, r).result && rankTransfers(relevant(b)) && local?.(positionKey(b))
+          if (q && (q.dtm !== null || b.visits?.[positionKey(b)] !== 2))
             return finish('winning', 'D', {
               ...direct(moves[i]),
               outcome: 'FOX_WIN',
@@ -184,19 +235,42 @@ export async function decide(
           ...direct(top.move),
           outcome: top.outcome,
           upper: top.dtm!,
-          proof: release.sha.table,
+          proof: childProof,
           hits: 1,
         })
-      if (top?.outcome === 'DRAW')
-        return finish('safe', 'D', { ...direct(top.move), hits: 1, proof: release.sha.table })
+      // In an arbitrary context, D's winner still has a non-loss strategy.
+      // No claim about its original distance or decisive outcome survives.
+      if (v === 'R' && !exact && base?.label === win(side) && base.dtm != null) {
+        const i = children.findIndex((b) => {
+          const value = table?.lookup(raw(placement(b)))
+          return value?.label === base.label && value.dtm === base.dtm! - 1 && !inspect(b, r).result
+        })
+        if (i >= 0) return finish('safe', 'D', { ...direct(moves[i]), hits: 1, proof: rootProof })
+      }
+      if (
+        top?.outcome === 'DRAW' &&
+        (v !== 'R' ||
+          (base?.label === 'FOX_WIN' && side === 'hens') ||
+          (base?.label === 'HEN_WIN' && side === 'foxes'))
+      )
+        return finish('safe', 'D', { ...direct(top.move), hits: 1, proof: childProof })
     }
-    if (j.engine === 'certified') return finish('unsupported', 'certified')
+    if (j.engine === 'certified') {
+      if (top?.outcome === 'DRAW') return finish('safe', 'rules', direct(top.move))
+      return finish('unsupported', 'certified')
+    }
   }
   const history = j.recent?.slice(-8) ?? []
-  if (j.book && assisted && v === 'D' && !limited && !history.includes(root))
+  if (
+    j.book &&
+    assisted &&
+    (v === 'D' || (v === 'R' && rankTransfers(s))) &&
+    !limited &&
+    !history.includes(root)
+  )
     try {
       const entry = await bookEntry(root)
-      if (entry && !history.includes(entry[1])) {
+      if (entry && !history.includes(entry[1]) && !s.visits?.[entry[1]]) {
         const m = match(moves, entry[0])
         if (positionKey(applyMove(s, m, r)) !== entry[1]) throw Error('Stale book')
         return finish('bookMove', 'book', { ...direct(m), proof: release.bookSource })
@@ -208,42 +282,50 @@ export async function decide(
     ? 'easy'
     : j.engine && j.engine !== 'auto'
       ? j.engine
-      : level === 'intermediate'
+      : !assisted && level === 'intermediate'
         ? 'fast'
-        : 'classic'
+        : v === 'R'
+          ? 'h8'
+          : 'classic'
   let evaluate: ReturnType<typeof h6>['leaf'] | undefined
   let recent = history
   try {
-    if (engine === 'neural' || engine === 'specialist') {
-      if (v !== 'D') throw Error('Only D models')
+    if (engine === 'h8') {
+      if (v !== 'R' || !assisted) throw Error('H8V requires assisted Standard R')
+      value ??= compileValue(await valueWeights(notice))
+      evaluate = value
+    } else if (engine === 'neural' || engine === 'specialist') {
+      if (v !== 'D' && v !== 'R') throw Error('Only D models')
       if (engine === 'neural') {
         net ??= h7(await json('h7'))
-        const q = net.policy(s),
+        const q = net.policy(placement(s)),
           choice = q.actions[q.policy.indexOf(Math.max(...q.policy))]
         const hint = positionKey(children[moves.indexOf(match(moves, choice))])
         recent = [...history, ...children.map(positionKey).filter((x) => x !== hint)]
       } else {
         specialist ??= h6(await json('h6'), (await json('h5')).model)
-        evaluate = specialist.leaf
+        const leaf = specialist.leaf
+        evaluate = (b, m) => leaf(placement(b), m)
       }
     }
   } catch {
     limited = true
     engine = 'classic'
   }
-  const ms = Math.min(30000, Math.max(1, Math.floor(j.ms ?? clocks[level])))
   const nodes = Math.max(0, Math.min(5000000, Math.floor(j.nodes ?? 5000000)))
   const full = (j.kind !== 'move' && j.kind !== 'control') || weak
   const tag =
-    engine === 'neural'
-      ? 'H7-v1/H4'
-      : engine === 'specialist'
-        ? 'H6-noValue'
-        : engine === 'fast'
-          ? 'B'
-          : weak
-            ? 'H1'
-            : 'A'
+    engine === 'h8'
+      ? 'H8V'
+      : engine === 'neural'
+        ? 'H7-v1/H4'
+        : engine === 'specialist'
+          ? 'H6-noValue'
+          : engine === 'fast'
+            ? 'B'
+            : weak
+              ? 'H1'
+              : 'A'
   let visits = 0
   function report(a: Iteration) {
     const lines = full ? ranked(a, side) : [{ move: a.pv[0], pv: a.pv, score: a.score }]
@@ -259,12 +341,13 @@ export async function decide(
   }
   const q = search(s, r, {
     nodes,
-    timeMs: ms,
+    timeMs: Math.max(1, Math.floor(ms - spent)),
     depth,
     seed,
     leaf: weak ? 'H1' : 'H4',
     fullRoot: full,
-    regional: broken ? undefined : table?.probe,
+    regional: broken || v === 'R' ? undefined : table?.probe,
+    transfer: !broken && v === 'R' ? table?.probe : undefined,
     tuning:
       engine === 'classic' || weak
         ? undefined
@@ -274,7 +357,7 @@ export async function decide(
             pvs: true,
             buckets: true,
             group: true,
-            tableMaterialCeiling: 10,
+            tableMaterialCeiling: 13,
             aspiration: 55,
             recent,
             evaluate,
@@ -288,11 +371,16 @@ export async function decide(
         : undefined,
   })
   const last = q.iterations.at(-1)
-  if (!last) return finish('fallback', tag, { ...direct(q.move ?? moves[0]), visits: q.stats.nodes })
+  if (!last)
+    return finish('fallback', tag, { ...direct(q.move ?? moves[0]), visits: q.stats.nodes })
   if (weak) {
     const list = ranked(last, side)
     const pick = list[Math.floor(rng() * Math.min(3, list.length))]
-    return finish('simple', tag, { ...direct(pick?.move ?? q.move!), visits: q.stats.nodes, depth: 1 })
+    return finish('simple', tag, {
+      ...direct(pick?.move ?? q.move!),
+      visits: q.stats.nodes,
+      depth: 1,
+    })
   }
   return { ...report(last), hits: q.stats.tableHits, visits: q.stats.nodes }
 }

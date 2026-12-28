@@ -58,7 +58,7 @@ export function Options({ config: c, update }: { config: Config; update: (x: Con
         <>
           <Select
             name="engine"
-            options={c.variant === 'D' ? engines : engines.slice(0, 3)}
+            options={c.variant === 'D' || c.variant === 'R' ? engines : engines.slice(0, 3)}
             value={c.engine}
             set={(engine) => update({ ...c, engine })}
             disabled={weak}
@@ -66,7 +66,7 @@ export function Options({ config: c, update }: { config: Config; update: (x: Con
           <p>
             {t('engineNote')} {t('levelHelp')}
           </p>
-          {c.variant === 'D' && levels.indexOf(c.level) >= 3 && (
+          {(c.variant === 'D' || c.variant === 'R') && levels.indexOf(c.level) >= 3 && (
             <>
               <Toggle name="book" value={c.book} set={(book) => update({ ...c, book })} />
               <p>{t('bookNote')}</p>

@@ -5,6 +5,39 @@
   --stripe: #f5f0e2;
   --board: clamp(510px, calc(100dvh - 211px), 708px);
 }
+.finish {
+  display: grid;
+  justify-items: center;
+  gap: 1.15rem;
+  text-align: center;
+}
+.finish-medallion {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  width: 100%;
+  padding: 1.2rem 0;
+  border: 1px solid #bc925c;
+  border-radius: 12px;
+  background:
+    repeating-linear-gradient(3deg, transparent 0 7px, #713c1110 8px, transparent 10px 14px),
+    linear-gradient(115deg, #d2a165, #f8deb3 52%, #d2a165);
+  box-shadow: inset 0 1px 9px #65360935;
+}
+.finish-medallion svg { filter: drop-shadow(0 3px 2px #4d301753); }
+.finish p { font-size: 1.08rem; margin: 0; max-width: 32ch; }
+.finish-actions {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .6rem;
+}
+.finish-actions button { min-height: 46px; }
+.finish-actions label { grid-column: 1 / -1; }
+@media (max-width: 440px) {
+  .finish-actions { grid-template-columns: 1fr; }
+}
 a {
   color: var(--green);
   font-weight: 650;

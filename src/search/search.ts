@@ -11,7 +11,8 @@ import {
   type Rules,
   type Move,
 } from '../engine/index.ts'
-import { advanceGenerated } from '../engine/transition.ts'
+import { descend, placement, rankTransfers, relevant } from '../engine/repetition.ts'
+import { serializeState } from '../engine/state.ts'
 import { approved } from '../exact/check.ts'
 import { code, variant, win, type Claim, type Outcome } from '../exact/schema.ts'
 import { seededRandom } from '../agents/Agent.ts'
@@ -55,11 +56,21 @@ export function search(root: GameState, r: Rules, options: Options = {}) {
     compatible(regional, root, r)
     if (!regional.foldable) c.symmetry = c.rootSymmetry = false
   }
+  const repeat = r.threefold && r.sideways === 'all' && r.mandatoryCapture && r.mandatoryContinuation
+  const transfer = options.transfer
+  if (transfer) {
+    if (!repeat || !root.visits) throw Error('Expected R context')
+    compatible(transfer, placement(root), { ...r, threefold: false })
+  }
+  if (repeat) {
+    root = relevant(root)
+    c.symmetry = c.rootSymmetry = false
+  }
   const v = variant(r)
   const tuning = options.tuning,
     counters11 = { research: 0, retries: 0, gated: 0, grouped: 0 }
-  if (tuning && (!v || root.visits)) throw Error('Unsupported search context')
-  const packed = tuning?.packed && v ? inspector(v) : undefined
+  if (tuning && !v && !repeat) throw Error('Unsupported search context')
+  const packed = tuning?.packed && (v || repeat) ? inspector(v ?? 'D') : undefined
   if (table && (!approved(table) || table.variant !== v))
     throw Error('Missing verification or incompatible rules')
   const rng = seededRandom(c.seed),
@@ -111,7 +122,7 @@ export function search(root: GameState, r: Rules, options: Options = {}) {
       ms: elapsed,
       nps: elapsed ? (stats.nodes * 1000) / elapsed : 0,
       settings: c,
-      table: !!table || !!regional,
+      table: !!table || !!regional || !!transfer,
       regionalSources: regional?.ids,
       regionalRoot: regional && !initial.result ? regional.explain(positionKey(root)) : undefined,
     }
@@ -128,7 +139,7 @@ export function search(root: GameState, r: Rules, options: Options = {}) {
     }
     return result()
   }
-  if (!v || root.visits) {
+  if (!v && !repeat) {
     reason = 'unsupported'
     return result()
   }
@@ -156,27 +167,35 @@ export function search(root: GameState, r: Rules, options: Options = {}) {
     if (c.timeMs && performance.now() - start >= c.timeMs) stop('time')
   }
   function generate(s: GameState): Board {
-    const a = packed ? packed(packedId(s)) : inspect(s, r)
+    const plain = s.visits ? placement(s) : s
+    let a: ReturnType<typeof inspect> = packed ? packed(packedId(plain)) : inspect(s, r)
+    if (packed && !a.result && s.visits && s.visits[positionKey(s)] >= 3)
+      a = { result: { winner: 'draw', reason: 'threefold' }, moves: [] }
     if (packed) poll()
     stats.generated += a.moves.length
     const gated =
       tuning?.tableMaterialCeiling !== undefined && count(s.hens) > tuning.tableMaterialCeiling
     if (gated) counters11.gated++
-    const claim =
+    let claim =
       !a.result && !gated
         ? (table?.lookup(positionKey(s)) ?? (regional ? exactValue(regional, s) : undefined))
         : undefined
-    if (!a.result && !gated && (table || regional)) stats.tableProbes++
+    if (!a.result && !gated && (table || regional || transfer)) stats.tableProbes++
+    if (transfer && !a.result && !gated) {
+      const d = exactValue(transfer, plain)
+      if (d && (d.outcome === 'DRAW' || rankTransfers(s))) claim = d
+    }
     return { s, a, claim }
   }
   function child(s: GameState, e: Edge) {
     if (!e.child) {
       stats.transitions++
-      e.child = generate(advanceGenerated(s, e.move))
+      e.child = generate(descend(s, e.move))
     }
     return e.child
   }
   function unstable(b: Board, edges: Edge[]) {
+    if (tuning?.extend?.(b.s)) return true
     const capture = !!edges[0].move.captures.length
     if (c.extension === 'captures') return capture
     if (c.extension === 'forced') return edges.length === 1
@@ -202,7 +221,8 @@ export function search(root: GameState, r: Rules, options: Options = {}) {
   ) {
     if (m.captures.length)
       return count(state.hens) - m.captures.length < 9 ? 2000000 : m.captures.length * 35 + to.y * 3
-    if (sign === 1) return (+to.house - +from.house) * 80 + (from.y - to.y) * 25 - Math.abs(3 - to.x) * 4
+    if (sign === 1)
+      return (+to.house - +from.house) * 80 + (from.y - to.y) * 25 - Math.abs(3 - to.x) * 4
     return (3 - Math.abs(3 - to.x)) * 5 + to.y * 4
   }
   function arrange(
@@ -226,7 +246,7 @@ export function search(root: GameState, r: Rules, options: Options = {}) {
           from = nodes[m.from]
         priority = maxPriority(m, to, from, sign, b.s)
         if (!ply && tuning.recent?.length) {
-          const k = positionKey(advanceGenerated(b.s, m))
+          const k = positionKey(descend(b.s, m))
           if (tuning.recent.includes(k)) priority -= 65
         }
       } else if (order || c.order === 'tactical') {
@@ -267,10 +287,22 @@ export function search(root: GameState, r: Rules, options: Options = {}) {
         }
         if ((combined || c.order === 'pv') && id === pvId) priority += 6000000
       }
-      edge.priority = priority
+      edge.priority = priority + (tuning?.prioritize?.(b.s, m, ply) ?? 0)
     }
     edges.sort((a, b) => b.priority - a.priority)
     stats.orderingMs += performance.now() - t
+  }
+  // Exact, bounded interning. Eviction can only lose hits, IDs never recycle.
+  const contexts = new Map<string, number>()
+  let contextId = 0
+  function historyKey(s: GameState, raw: number) {
+    if (!s.visits || !c.capacity) return raw
+    const id = serializeState(s)
+    const known = contexts.get(id)
+    if (known !== undefined) return known
+    if (contexts.size >= c.capacity) contexts.clear()
+    contexts.set(id, --contextId)
+    return contextId
   }
   function visit(
     b: Board,
@@ -303,7 +335,13 @@ export function search(root: GameState, r: Rules, options: Options = {}) {
       max = s.turn === 'hens',
       a0 = alpha,
       b0 = beta
-    const { key, raw, self, flip } = identity(s, c.symmetry || (!ply && c.rootSymmetry))
+    const {
+      key: boardKey,
+      raw,
+      self,
+      flip,
+    } = identity(repeat ? placement(s) : s, c.symmetry || (!ply && c.rootSymmetry))
+    const key = historyKey(s, boardKey)
     if (flip) stats.reflected++
     path.length = ply
     if (path.includes(raw)) stats.repeats++
@@ -378,7 +416,7 @@ export function search(root: GameState, r: Rules, options: Options = {}) {
     if (tuning?.group && ply && edges.length > 1 && edges[0].move.captures.length) {
       const ids = new Set<number>()
       edges = edges.filter((e) => {
-        const k = packedId(advanceGenerated(s, e.move))
+        const k = packedId(placement(descend(s, e.move)))
         if (ids.has(k)) {
           counters11.grouped++
           return false
@@ -443,7 +481,8 @@ export function search(root: GameState, r: Rules, options: Options = {}) {
         if (!i) stats.firstCuts++
         if (combined) {
           const id = code(m)
-          if (c.killers) killers[ply] = [id, ...(killers[ply] ?? []).filter((x) => x !== id)].slice(0, 2)
+          if (c.killers)
+            killers[ply] = [id, ...(killers[ply] ?? []).filter((x) => x !== id)].slice(0, 2)
           if (c.history) history.set(s.turn + id, (history.get(s.turn + id) ?? 0) + d * d)
         }
         break

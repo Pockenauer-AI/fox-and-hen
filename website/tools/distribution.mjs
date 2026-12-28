@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { extname } from 'node:path'
+import { valueDigest } from '../valueDigest.ts'
+import { frontier } from '../frontier.ts'
+import { locked } from '../locked.ts'
 import { release } from '../release.ts'
 import './notices.mjs'
 import { headers as siteHeaders } from '../hosting.ts'
@@ -95,16 +98,33 @@ export function inventory(root = 'dist') {
     assert(read(root + '/' + worker.path).includes(file.path.slice(7)), name)
     if (key === 'table') assert.equal(read(root + '/' + file.path).readUInt16BE(0), 0x1f8b)
   }
+  for (const [n, meta] of Object.entries(locked.parts)) {
+    const pack = asset('locked' + n, 'bin')
+    assert.equal(pack.sha256, meta.sha)
+    assert.equal(pack.bytes, meta.bytes)
+    assert(read(root + '/' + worker.path).includes(pack.path.slice(7)))
+  }
   for (const [file, pkg] of Object.entries(fonts)) {
     const f = asset(...file.split('.'))
     assert.equal(f.sha256, hash(read('node_modules/' + pkg + '/files/' + file)))
     assert(read(root + '/' + css.path).includes(f.path.slice(7)))
   }
+  for (const part of frontier.packs) {
+    const file = asset(part.name, 'bin')
+    assert.equal(file.sha256, part.sha)
+    assert.equal(file.bytes, part.bytes)
+    assert(read(root + '/' + worker.path).includes(file.path.slice(7)))
+  }
+  assert(files.length <= 20000)
+  const h8 = asset('h8v', 'bin')
+  assert.equal(h8.sha256, valueDigest)
+  assert.equal(h8.bytes, 13168)
+  assert(read(root + '/' + worker.path).includes(h8.path.slice(7)))
   assert.deepEqual(
     files.filter((f) => !allowed.has(f.path)),
     [],
   )
-  assert.equal(files.length, 21)
+  assert.equal(files.length, 25 + frontier.packs.length)
   return {
     fingerprint: hash(JSON.stringify(files)),
     bytes: files.reduce((s, f) => s + f.bytes, 0),
@@ -194,7 +214,8 @@ export async function inspectHost(origin, manifest) {
     'website/results/controls.json',
   ])
     assert.equal(
-      (await fetch(origin + path, { redirect: 'manual', signal: AbortSignal.timeout(15000) })).status,
+      (await fetch(origin + path, { redirect: 'manual', signal: AbortSignal.timeout(15000) }))
+        .status,
       404,
       path,
     )

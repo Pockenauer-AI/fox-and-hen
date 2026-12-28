@@ -102,7 +102,10 @@ export const platformWords = {
     'This room has expired or does not exist.',
     'Dieser Raum ist abgelaufen oder existiert nicht.',
   ],
-  roomInvalid: ['Check the 20 characters of your invitation.', 'Prüfe die 20 Zeichen deiner Einladung.'],
+  roomInvalid: [
+    'Check the 20 characters of your invitation.',
+    'Prüfe die 20 Zeichen deiner Einladung.',
+  ],
   roomOther: ['Your seat is open in another tab.', 'Dein Platz ist in einem anderen Tab geöffnet.'],
   roomRejected: [
     'The board was updated. Check the current turn.',

@@ -69,7 +69,9 @@ try {
     await p.goto(url)
     assert(
       !(await p.evaluate(() =>
-        performance.getEntriesByType('resource').some((x) => /catalogue-|Puzzles-|Online-/.test(x.name)),
+        performance
+          .getEntriesByType('resource')
+          .some((x) => /catalogue-|Puzzles-|Online-/.test(x.name)),
       )),
     )
     async function puzzle(i) {
@@ -217,6 +219,10 @@ try {
     await text(q, 'Connected')
     await click(p, 'Offer draw')
     await click(q, 'Accept')
+    for (const page of [p, q]) {
+      await page.getByRole('dialog').getByText('Draw by agreement', { exact: true }).waitFor()
+      await page.keyboard.press('Escape')
+    }
     await text(p, 'Draw by agreement')
     await p.getByRole('checkbox').check()
     await click(p, 'Request rematch')
@@ -224,6 +230,10 @@ try {
     await text(q, 'Your turn')
     await click(q, 'Resign')
     await click(q.getByRole('dialog'), 'Resign')
+    for (const page of [p, q]) {
+      await page.getByRole('dialog').getByText('Foxes win!', { exact: true }).waitFor()
+      await page.keyboard.press('Escape')
+    }
     await text(p, 'Foxes win!')
     await click(p, 'Analyze')
     await p.locator('.study').waitFor()

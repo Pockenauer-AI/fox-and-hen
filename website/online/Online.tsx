@@ -4,6 +4,7 @@ import { code } from '../../src/exact/schema.ts'
 import { validCode, side, opposite, type Op, type Snapshot } from '../../rooms/game.ts'
 import { useText, type Word } from '../language.ts'
 import { roomHost } from '../services.ts'
+import { Result } from '../Result.tsx'
 import { Surface, Copy, notation, Modal } from '../common.tsx'
 import { unpack, at, initial, pack, type Match, type Preferences } from '../session.ts'
 import { prefix, clean, pretty, invite, tickets, store, freshKey, type Ticket } from './seat.ts'
@@ -30,6 +31,7 @@ export default function Online(props: Props) {
     ticket = seats.find((s) => s.id === target)
   const [id, edit] = useState(target),
     [pref, set] = useState<Side | 'random'>('random')
+  const [variant, setVariant] = useState<'R' | 'D'>('R')
   const [slot, offer] = useState<Side>(),
     [error, warn] = useState<Word>(),
     [busy, lock] = useState(false)
@@ -74,7 +76,10 @@ export default function Online(props: Props) {
         )
       const data = await response.json()
       if (controller.signal.aborted) return
-      if (op === 'check') return offer(data.side)
+      if (op === 'check') {
+        setVariant(data.variant === 'R' ? 'R' : 'D')
+        return offer(data.side)
+      }
       if (!validCode(data.id) || !(data.expires > Date.now())) return warn('roomUnavailable')
       try {
         store({ id: data.id, key, expires: data.expires })
@@ -101,6 +106,7 @@ export default function Online(props: Props) {
           <>
             {!target && (
               <>
+                <p>{t('R')}</p>
                 <div className="choice teams">
                   {(['hens', 'foxes', 'random'] as const).map((s) => (
                     <button key={s} onClick={() => set(s)} aria-pressed={s === pref}>
@@ -129,6 +135,7 @@ export default function Online(props: Props) {
             </label>
             {slot ? (
               <>
+                <p>{t(variant)}</p>
                 <p>{t('guestWait', t(opposite(slot)))}</p>
                 <button disabled={busy} className="primary" onClick={() => enter('join')}>
                   {t('joinRoom', t(slot))}
@@ -138,7 +145,9 @@ export default function Online(props: Props) {
               <button
                 disabled={busy || !id}
                 onClick={() =>
-                  seats.some((x) => x.id === id) ? (location.hash = 'online?room=' + id) : enter('check')
+                  seats.some((x) => x.id === id)
+                    ? (location.hash = 'online?room=' + id)
+                    : enter('check')
                 }
               >
                 {t('checkRoom')}
@@ -199,6 +208,7 @@ function Game({ prefs, analyze, ticket }: Props & { ticket: Ticket }) {
         try {
           const state = JSON.parse(e.data)
           if (state.v !== 1 || state.id !== ticket.id) throw Error()
+          if (state.result) ask(undefined)
           set(state)
           say('onlineNow')
           lock(false)
@@ -263,12 +273,13 @@ function Game({ prefs, analyze, ticket }: Props & { ticket: Ticket }) {
   const game = useMemo(() => {
     if (!r) return
     const g = unpack({
-      format: 'fox-hen/1',
-      config: { ...initial.defaults, mode: 'local', side: side(r, r.seat) },
+      format: 'fox-hen/2',
+      config: { ...initial.defaults, variant: r.variant ?? 'D', mode: 'local', side: side(r, r.seat) },
       human: side(r, r.seat),
       date: r.created,
-      start: r.start,
+      start: r.variant ? r.start + '|' + r.start + ':1' : r.start,
       moves: r.moves,
+      onlineResult: r.result,
     })
     if (positionKey(at(g.history)) !== r.position) throw Error('Room mismatch')
     return g
@@ -332,11 +343,47 @@ function Game({ prefs, analyze, ticket }: Props & { ticket: Ticket }) {
   )
   return (
     <main className="layout onlinePage" tabIndex={-1}>
+      <Result key={r.id + '-' + r.match} end={end}>
+        {(done) => (
+          <>
+            {r.again ? (
+              <button className="primary" onClick={done}>
+                {t('close')}
+              </button>
+            ) : (
+              <button
+                className="primary"
+                disabled={!active}
+                onClick={() => {
+                  done()
+                  send('REMATCH')
+                }}
+              >
+                {t('askAgain')}
+              </button>
+            )}
+            <button
+              onClick={() => {
+                done()
+                analyze(game, h.index)
+              }}
+            >
+              {t('review')}
+            </button>
+            {!r.again && (
+              <label>
+                <input type="checkbox" checked={swap} onChange={(e) => toggle(e.target.checked)} />{' '}
+                {t('swap')}
+              </label>
+            )}
+          </>
+        )}
+      </Result>
       <div className="board-area">
         <Surface
           key={r.match}
           state={state}
-          variant="D"
+          variant={game.config.variant}
           player={me}
           prefs={prefs}
           last={h.entries[h.index].move}
@@ -353,19 +400,23 @@ function Game({ prefs, analyze, ticket }: Props & { ticket: Ticket }) {
                 : end
                   ? end.reason === 'agreement'
                     ? 'agreeDraw'
-                    : end.winner === 'hens'
-                      ? 'henWin'
-                      : 'foxWin'
+                    : end.winner === 'draw'
+                      ? 'draw'
+                      : end.winner === 'hens'
+                        ? 'henWin'
+                        : 'foxWin'
                   : mine
                     ? 'yourTurn'
                     : 'theirTurn',
             )}
           </strong>
+          {end?.reason === 'threefold' && <p>{t('repeatReason')}</p>}
           {end?.reason === 'resign' && <p>{t(end.winner === 'hens' ? 'resignFoxes' : 'resignHens')}</p>}
           {!end && r.moves.length >= 2000 && <p>{t('turnLimit')}</p>}
         </section>
       </div>
       <aside>
+        <p className="minor">{t(game.config.variant)}</p>
         <section className="status stack">
           <div className="eyebrow">
             {t('online')} · {t('matchNumber', r.match)}

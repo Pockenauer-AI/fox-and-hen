@@ -1,6 +1,7 @@
 import type { GameState, Move } from '../src/engine/index.ts'
 import { hashState } from '../src/engine/index.ts'
-import { rules, type Variant, type Outcome } from '../src/exact/schema.ts'
+import { type Outcome } from '../src/exact/schema.ts'
+import { playRules as rules, type PlayVariant as Variant } from '../src/engine/repetition.ts'
 import type { Engine, Level } from './session.ts'
 export const clocks = { beginner: 0, easy: 20, intermediate: 100, hard: 250, expert: 700, master: 3000 }
 export type EngineName = Engine | 'certified'
@@ -41,7 +42,14 @@ export type SourceState =
   | 'verificationFailed'
   | 'networkFailed'
 export type Assurance =
-  'exact' | 'winning' | 'safe' | 'estimate' | 'bookMove' | 'unsupported' | 'fallback' | 'simple'
+  | 'exact'
+  | 'winning'
+  | 'safe'
+  | 'estimate'
+  | 'bookMove'
+  | 'unsupported'
+  | 'fallback'
+  | 'simple'
 export type Line = { move: Move; pv: Move[]; score?: number; outcome?: Outcome; dtm?: number | null }
 export type Decision = {
   assurance: Assurance
@@ -60,6 +68,7 @@ export type Decision = {
   source: SourceState
   hits: number
   limited?: boolean
+  historyLimited?: boolean
 }
 export type Request = { id: number; hash: string; job: Job }
 export type Response = {
