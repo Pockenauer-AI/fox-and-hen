@@ -306,8 +306,12 @@ legend {
   padding: 0;
   margin-bottom: 8px;
 }
+.playingStyle p {
+  margin: 7px 0 0;
+  font-size: 0.9rem;
+}
 .setup {
-  gap: 20px;
+  gap: 16px;
 }
 .choice {
   display: grid;

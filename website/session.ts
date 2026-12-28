@@ -14,6 +14,8 @@ import { playRules as rules, type PlayVariant as Variant } from '../src/engine/r
 import { begin, push, seek, type History } from '../src/ui/history.ts'
 
 export const levels = ['beginner', 'easy', 'intermediate', 'hard', 'expert', 'master'] as const
+export const styles = ['aggressive', 'optimal'] as const
+export type Style = (typeof styles)[number]
 export const engines = ['auto', 'classic', 'fast', 'neural', 'specialist'] as const
 export const variants = ['R', 'D', 'F', 'E'] as const
 export type Level = (typeof levels)[number]
@@ -22,6 +24,7 @@ export type Config = {
   mode: 'local' | 'computer'
   side: Side | 'random'
   level: Level
+  style: Style
   engine: Engine
   variant: Variant
   book: boolean
@@ -63,6 +66,7 @@ export const initial: Preferences = {
     mode: 'computer',
     side: 'hens',
     level: 'intermediate',
+    style: 'aggressive',
     engine: 'auto',
     variant: 'R',
     book: false,
@@ -131,6 +135,7 @@ function config(x: unknown): Config {
       ['random', 'hens', 'foxes'].includes(a.side) &&
       levels.includes(a.level) &&
       variants.includes(a.variant) &&
+      (a.style === undefined || styles.includes(a.style)) &&
       engines.includes(a.engine ?? 'auto') &&
       typeof (a.book ?? false) === 'boolean',
   )
@@ -138,6 +143,7 @@ function config(x: unknown): Config {
     mode: a.mode,
     side: a.side,
     level: a.level,
+    style: a.style ?? 'aggressive',
     engine: a.engine ?? 'auto',
     book: a.book ?? false,
     variant: a.variant,
@@ -179,6 +185,8 @@ export function unpack(doc: unknown): Match {
       x.moves.length <= limit,
   )
   const cfg = config(x.config)
+  // Preserve the opponent in saved games from before styles were introduced.
+  if (x.config.style === undefined) cfg.style = 'optimal'
   check((x.human === 'hens' || x.human === 'foxes') && (cfg.side === 'random' || x.human === cfg.side))
   check(x.format !== 'fox-hen/1' || cfg.variant !== 'R')
   const history = begin(parseStart(x.start, cfg.variant)),

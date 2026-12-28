@@ -135,6 +135,7 @@ export function Play({
         variant: c.variant,
         level: c.level,
         engine: c.engine,
+        style: c.style,
         book: c.book,
         recent: recent(h),
       },

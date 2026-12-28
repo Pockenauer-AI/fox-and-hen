@@ -19,6 +19,8 @@ import { compile as h7 } from '../reinforcement/model.ts'
 import { compile as h6 } from '../learning/h6.ts'
 import { compileValue } from './h8.ts'
 import { evidence, bookEntry, json, valueWeights } from './evidence.ts'
+import { finishes } from './plans.ts'
+import { attack } from './aggressive.ts'
 import { houseWin } from './tactics.ts'
 import { release } from './release.ts'
 import {
@@ -98,7 +100,9 @@ export async function decide(
   const { assisted, random, simple: weak, depth } = strengthPolicy(j)
   const seed = j.seed ?? Math.floor(Math.random() * 2 ** 32),
     rng = seededRandom(seed)
-  if (random)
+  const aggressive = j.kind === 'move' && j.style === 'aggressive' && j.engine !== 'certified'
+  const method = 'initiative'
+  if (random && !aggressive)
     return finish(
       'simple',
       'random',
@@ -107,8 +111,37 @@ export async function decide(
   const ms = Math.min(30000, Math.max(1, Math.floor(j.ms ?? clocks[level])))
   let spent = 0
   const children = moves.map((m) => applyMove(s, m, r))
+  if (aggressive) {
+    const wins = children.findIndex((b) => inspect(b, r).result?.winner === side)
+    if (wins >= 0 && !assisted)
+      return finish('exact', 'rules', {
+        ...direct(moves[wins]),
+        outcome: win(side),
+        dtm: 1,
+        practical: method,
+      })
+    if (random) {
+      const active = moves.filter((_, i) => !inspect(children[i], r).result)
+      const list = active.length ? active : moves
+      return finish('simple', 'random', {
+        ...direct(list[Math.floor(rng() * list.length)]),
+        practical: method,
+      })
+    }
+  }
   let table: Awaited<ReturnType<typeof evidence>>['table']
   let broken = false
+  const history = j.recent?.slice(-8) ?? []
+  function practical(d: Decision, solved = true): Decision {
+    if (!aggressive || !d.move || d.outcome === win(side) || broken) return d
+    const read = (b: GameState) => {
+      const f = table?.lookup(raw(placement(b)))
+      return f && (f.label === 'DRAW' || rankTransfers(relevant(b))) ? f : undefined
+    }
+    const until = performance.now() + (solved ? Math.min(ms, 320) : Math.min(ms * 0.15, 40))
+    const result = attack(s, r, moves, children, read, d, until, history, solved)
+    return { ...result, practical: method, elapsed: performance.now() - start }
+  }
   if (assisted) {
     const material = count(s.hens) <= 13 || children.some((b) => count(b.hens) <= 13)
     const support =
@@ -155,32 +188,36 @@ export async function decide(
     const top = lines[0]
     const childProof = top && table?.proof(raw(placement(children[moves.indexOf(top.move)])))
     if (base?.label === 'DRAW' && top?.outcome === 'DRAW')
-      return finish('exact', 'D', {
-        move: top.move,
-        lines,
-        pv: top.pv,
-        outcome: 'DRAW',
-        dtm: null,
-        hits: 1,
-        proof: rootProof,
-        source: support?.failed ?? 'ready',
-      })
+      return practical(
+        finish('exact', 'D', {
+          move: top.move,
+          lines,
+          pv: top.pv,
+          outcome: 'DRAW',
+          dtm: null,
+          hits: 1,
+          proof: rootProof,
+          source: support?.failed ?? 'ready',
+        }),
+      )
     if (exact) {
       if (
         (lines.length === moves.length || (s.visits?.[root] === 2 && exact.label === win(side))) &&
         top?.outcome === exact.label &&
         top.dtm === exact.dtm
       ) {
-        return finish('exact', 'D', {
-          move: top.move,
-          lines,
-          pv: top.pv,
-          outcome: top.outcome,
-          dtm: top.dtm,
-          proof: rootProof,
-          hits: 1,
-          source: support?.failed ?? 'ready',
-        })
+        return practical(
+          finish('exact', 'D', {
+            move: top.move,
+            lines,
+            pv: top.pv,
+            outcome: top.outcome,
+            dtm: top.dtm,
+            proof: rootProof,
+            hits: 1,
+            source: support?.failed ?? 'ready',
+          }),
+        )
       }
       broken = true
       limited = true
@@ -188,15 +225,17 @@ export async function decide(
     }
     if (policy && (policy.dtm !== null || s.visits?.[root] !== 2)) {
       const m = match(moves, policy.action)
-      return finish(policy.dtm === null ? 'winning' : 'exact', 'D', {
-        ...direct(m),
-        outcome: 'FOX_WIN',
-        dtm: policy.dtm,
-        upper: policy.upper,
-        proof: policy.source,
-        hits: 1,
-        source: support?.failed ?? 'ready',
-      })
+      return practical(
+        finish(policy.dtm === null ? 'winning' : 'exact', 'D', {
+          ...direct(m),
+          outcome: 'FOX_WIN',
+          dtm: policy.dtm,
+          upper: policy.upper,
+          proof: policy.source,
+          hits: 1,
+          source: support?.failed ?? 'ready',
+        }),
+      )
     }
     if (top?.outcome === win(side) && top.dtm === 1)
       return finish('exact', 'rules', {
@@ -238,6 +277,19 @@ export async function decide(
           proof: childProof,
           hits: 1,
         })
+      // These small local strategies supply upper bounds only. The D
+      // proof decreases strictly all the way to a table or a terminal.
+      if (aggressive && side === 'hens' && rankTransfers(s)) {
+        const path = finishes[raw(placement(s))]
+        if (path)
+          return finish('winning', 'plan', {
+            ...direct(match(moves, path[0])),
+            outcome: 'HEN_WIN',
+            upper: path[1],
+            hits: 1,
+            practical: method,
+          })
+      }
       // In an arbitrary context, D's winner still has a non-loss strategy.
       // No claim about its original distance or decisive outcome survives.
       if (v === 'R' && !exact && base?.label === win(side) && base.dtm != null) {
@@ -253,14 +305,13 @@ export async function decide(
           (base?.label === 'FOX_WIN' && side === 'hens') ||
           (base?.label === 'HEN_WIN' && side === 'foxes'))
       )
-        return finish('safe', 'D', { ...direct(top.move), hits: 1, proof: childProof })
+        return practical(finish('safe', 'D', { ...direct(top.move), hits: 1, proof: childProof }))
     }
     if (j.engine === 'certified') {
       if (top?.outcome === 'DRAW') return finish('safe', 'rules', direct(top.move))
       return finish('unsupported', 'certified')
     }
   }
-  const history = j.recent?.slice(-8) ?? []
   if (
     j.book &&
     assisted &&
@@ -285,7 +336,9 @@ export async function decide(
       : !assisted && level === 'intermediate'
         ? 'fast'
         : v === 'R'
-          ? 'h8'
+          ? aggressive && level === 'master' && side === 'hens'
+            ? 'specialist'
+            : 'h8'
           : 'classic'
   let evaluate: ReturnType<typeof h6>['leaf'] | undefined
   let recent = history
@@ -313,7 +366,7 @@ export async function decide(
     engine = 'classic'
   }
   const nodes = Math.max(0, Math.min(5000000, Math.floor(j.nodes ?? 5000000)))
-  const full = (j.kind !== 'move' && j.kind !== 'control') || weak
+  const full = (j.kind !== 'move' && j.kind !== 'control') || weak || aggressive
   const tag =
     engine === 'h8'
       ? 'H8V'
@@ -341,7 +394,10 @@ export async function decide(
   }
   const q = search(s, r, {
     nodes,
-    timeMs: Math.max(1, Math.floor(ms - spent)),
+    timeMs: Math.max(
+      1,
+      Math.floor(ms - spent - (aggressive && !weak ? Math.min(0.15 * ms, 40) : 0)),
+    ),
     depth,
     seed,
     leaf: weak ? 'H1' : 'H4',
@@ -375,12 +431,15 @@ export async function decide(
     return finish('fallback', tag, { ...direct(q.move ?? moves[0]), visits: q.stats.nodes })
   if (weak) {
     const list = ranked(last, side)
-    const pick = list[Math.floor(rng() * Math.min(3, list.length))]
+    const live = aggressive ? list.filter((x) => !inspect(applyMove(s, x.move, r), r).result) : list
+    const options = live.length ? live : list
+    const pick = options[Math.floor(rng() * Math.min(3, options.length))]
     return finish('simple', tag, {
+      practical: aggressive ? method : undefined,
       ...direct(pick?.move ?? q.move!),
       visits: q.stats.nodes,
       depth: 1,
     })
   }
-  return { ...report(last), hits: q.stats.tableHits, visits: q.stats.nodes }
+  return practical({ ...report(last), hits: q.stats.tableHits, visits: q.stats.nodes }, false)
 }

@@ -64,6 +64,14 @@ export const copy = {
   ],
   graphPoint: ['After {0} turns · {1}', 'Nach {0} Zügen · {1}'],
   applyVariation: ['Explore variation through turn {0}', 'Variante bis Zug {0} untersuchen'],
+  playingStyle: ['Playing style', 'Spielstil'],
+  aggressive: ['Aggressive', 'Offensiv'],
+  optimal: ['Optimal', 'Optimal'],
+  aggressiveHelp: ['Plays to win and takes risks.', 'Spielt auf Sieg und geht dafür Risiken ein.'],
+  optimalHelp: [
+    'Prefers a safe draw over defeat.',
+    'Bevorzugt ein sicheres Remis gegenüber einer Niederlage.',
+  ],
   changeLevel: ['Change difficulty', 'Spielstärke ändern'],
   currentOnly: [
     'Only for this game. Your moves stay in place. Set the default for new games in Settings.',
@@ -73,8 +81,8 @@ export const copy = {
   analysisCoordinates: ['Analysis coordinates', 'Koordinaten in der Analyse'],
   victims: ['Captured on {0}', 'Geschlagen auf {0}'],
   levelHelp: [
-    'From Hard, the computer uses verified strategies where available.',
-    'Ab Schwer nutzt der Computer verfügbare geprüfte Strategien.',
+    'From Hard, the computer follows verified winning strategies where available.',
+    'Ab Schwer nutzt der Computer verfügbare geprüfte Gewinnstrategien.',
   ],
   play: ['Play', 'Spielen'],
   analysis: ['Analysis', 'Analyse'],
@@ -164,8 +172,8 @@ export const copy = {
     'Nutzt einen schnellen Vorschlag, wenn verfügbar. Stärkere Züge sind möglich.',
   ],
   engineNote: [
-    'Standard uses H8V from Hard through Master. Classic uses H4. You can choose an engine from Intermediate.',
-    'Standard nutzt H8V ab Schwer, Klassisch nutzt H4. Die Auswahl gilt ab Mittel.',
+    'Automatic selects the recommended engine. You can change it from Intermediate.',
+    'Automatisch wählt die empfohlene Engine. Ab Mittel kannst du sie ändern.',
   ],
   start: ['Start game', 'Spiel starten'],
   newGame: ['New game', 'Neue Partie'],

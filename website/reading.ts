@@ -178,8 +178,8 @@ export const reading = {
     'H9 untersuchte 100.000 neue Standardpartien im Selbstspiel und 220.000 verschiedene Blockadeaufgaben. Das Training umfasste rund 6,6 Millionen unterschiedliche Brettstellungen. Die 19 CUDA-Trainingsläufe dauerten auf der GPU insgesamt 30 Minuten und 38 Sekunden.',
   ],
   match: [
-    'The new models showed no clear advantage in play. Standard keeps H8V for stronger levels, hints and analysis. W9 adds much wider exact coverage. At three seconds per move against W8, W9 won 19 games and lost 17. Repetition ended 17 games in a draw and 43 reached the test limit.',
-    'Die neuen Modelle zeigten keinen eindeutigen Spielvorteil. Standard nutzt weiter H8V für höhere Stufen, Tipps und Analysen. W9 kennt wesentlich mehr exakte Ergebnisse. Bei drei Sekunden pro Zug gewann W9 gegen W8 19 Partien und verlor 17. Weitere 17 endeten durch Wiederholung remis und 43 erreichten die Testgrenze.',
+    'Aggressive plays for wins, even at the risk of defeat. Optimal keeps the previous approach. Hints and analysis use conventional play. W9 expanded the tables for H8V. At three seconds per move against W8, W9 won 19 games and lost 17. Repetition ended 17 games in a draw and 43 reached the test limit.',
+    'Offensiv spielt auf Sieg und riskiert dafür Niederlagen. Optimal behält die bisherige Spielweise bei. Tipps und Analysen bleiben davon unabhängig. W9 erweiterte die Tabellen für H8V. Bei drei Sekunden pro Zug gewann W9 gegen W8 19 Partien und verlor 17. Weitere 17 endeten durch Wiederholung remis und 43 erreichten die Testgrenze.',
   ],
   questions: ['Open questions', 'Offene Fragen'],
   further: [

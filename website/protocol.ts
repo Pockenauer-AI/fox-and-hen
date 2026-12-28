@@ -10,6 +10,7 @@ export type Job = {
   state: GameState
   variant: Variant
   level?: Level
+  style?: 'aggressive' | 'optimal'
   engine?: EngineName
   ms?: number
   nodes?: number
@@ -52,6 +53,8 @@ export type Assurance =
   | 'simple'
 export type Line = { move: Move; pv: Move[]; score?: number; outcome?: Outcome; dtm?: number | null }
 export type Decision = {
+  practical?: 'initiative'
+  risk?: 'Intentional practical risk'
   assurance: Assurance
   engine: string
   move?: Move
