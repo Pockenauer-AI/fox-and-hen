@@ -168,6 +168,11 @@ export async function bookEntry(root: string) {
   book ??= await json('book')
   return book![root]
 }
+// A timed-out request may still have installed a verified root or local proof.
+// Only publish chunks after validation. Pending or failed bytes are unavailable.
+export function resident(material: boolean, failed?: SourceState) {
+  return { failed, table: material ? table : undefined, local: (s: string) => sparse?.[s] }
+}
 export async function evidence(material: boolean, notice: Notice, states: GameState[] = []) {
   let failed: SourceState | undefined
   const fail = (e: unknown) => {
@@ -191,5 +196,5 @@ export async function evidence(material: boolean, notice: Notice, states: GameSt
     fail(e)
   }
   notice(failed ?? 'ready')
-  return { failed, table: material ? table : undefined, local: (s: string) => sparse?.[s] }
+  return resident(material, failed)
 }

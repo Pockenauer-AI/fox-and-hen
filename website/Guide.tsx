@@ -12,7 +12,7 @@ import { useText, type Word } from './language.ts'
 import { share, type Preferences } from './session.ts'
 import { Surface, Glyph, notation } from './common.tsx'
 import { lessons } from './lessons.ts'
-import { coverage } from './coverage.ts'
+import { coverage } from './fullCoverage.ts'
 import { release } from './release.ts'
 
 type Props = { prefs: Preferences; progress: (x: number) => void; start: () => void }

@@ -10,6 +10,27 @@ import {
 } from '../src/engine/index.ts'
 import { placement } from '../src/engine/repetition.ts'
 import { features } from '../reinforcement/encoding.ts'
+import { raw } from '../src/perf/moves.ts'
+
+// Only the H8V leaf depends on these three history features. Never reuse
+// values of search nodes, actual terminals or proofs under this reduced key.
+export function memoValue(leaf: ReturnType<typeof compileValue>) {
+  const values = new Map<number, number>()
+  return (s: GameState, moves: readonly Move[]) => {
+    const visits = s.visits!
+    const context = (visits[positionKey(s)] - 1) * 32 +
+      Number(Object.values(visits).includes(2)) * 16 +
+      Math.min(16, Object.keys(visits).length) - 1
+    // At most 33 + 11 + 6 bits. Only nonterminal legal leaf states enter.
+    const key = raw(placement(s)) * 64 + context
+    const hit = values.get(key)
+    if (hit !== undefined) return hit
+    const result = leaf(s, moves)
+    if (values.size >= 16384) values.clear()
+    values.set(key, result)
+    return result
+  }
+}
 
 // H8-R-1. Keep the offline feature order, including quiet geometric mobility
 // (legal mobility is a separate input in the common encoder).

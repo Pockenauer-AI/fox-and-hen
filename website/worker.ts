@@ -1,42 +1,44 @@
-import { win } from '../src/exact/schema.ts'
+import { count, inspect } from '../src/engine/index.ts'
+import { descend, playRules } from '../src/engine/repetition.ts'
+import { evidence } from './evidence.ts'
 import { decide } from './engine.ts'
-import { fingerprint, type Request, type Response } from './protocol.ts'
+import { clocks, fingerprint, type Request, type Response } from './protocol.ts'
 
-self.onmessage = async ({ data: { id, hash, job } }: MessageEvent<Request>) => {
+self.onmessage = async ({ data: { id, hash, job, deadline } }: MessageEvent<Request>) => {
+  const master = job.kind === 'move' && job.level === 'master'
+  const until = master
+    ? Math.min((deadline ?? Infinity) - performance.timeOrigin, performance.now() + clocks.master) - 115
+    : Infinity
   const send = (parts: Partial<Response>) => self.postMessage({ id, hash, ...parts })
+  let live = true
   try {
     if (hash !== fingerprint(job)) throw Error('Stale request')
-    let result = await decide(
+    const result = await decide(
       job,
-      (source) => send({ source }),
-      job.kind === 'move' || job.kind === 'control' || job.kind === 'hint'
+      (source) => { if (live) send({ source }) },
+      (!master && job.kind === 'move') || job.kind === 'control' || job.kind === 'hint'
         ? undefined
         : (partial) => send({ partial }),
+      until,
     )
-    // A stalled pack can hide a winning successor. Retry just the evidence
-    // path once, retaining the played search if the retry supplies no win.
-    if (
-      job.kind === 'move' &&
-      job.style === 'aggressive' &&
-      job.level === 'master' &&
-      job.engine !== 'certified' &&
-      result.source === 'networkFailed' &&
-      result.outcome !== win(job.state.turn)
-    ) {
-      const proof = await decide(
-        { ...job, kind: 'control', engine: 'certified', book: false },
-        (source) => send({ source }),
-      )
-      if (
-        proof.move &&
-        proof.outcome === win(job.state.turn) &&
-        (proof.assurance === 'exact' || proof.assurance === 'winning')
-      )
-        result = { ...proof, elapsed: result.elapsed + proof.elapsed }
-    }
     send({ result })
+    live = false
+    // During the human turn, warm the verified rows needed for possible
+    // replies. No worker creation on idle boards or during analysis.
+    if (deadline && master && result.move && !result.limited && (job.variant === 'D' || job.variant === 'R')) {
+      const next = descend(job.state, result.move)
+      if (count(next.hens) <= 13 && (next.hens & 7n) === 7n) {
+        const replies = inspect(next, playRules(job.variant)).moves
+        if (replies.length)
+          void evidence(true, () => {}, [next, ...replies.map((m) => descend(next, m))])
+      }
+    }
   } catch (e) {
-    console.error(e)
-    send({ error: true })
+    if (live) {
+      console.error(e)
+      send({ error: true })
+    }
+  } finally {
+    live = false
   }
 }

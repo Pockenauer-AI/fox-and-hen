@@ -73,7 +73,9 @@ export type Decision = {
   limited?: boolean
   historyLimited?: boolean
 }
-export type Request = { id: number; hash: string; job: Job }
+// Use the shared monotonic epoch across document and worker time origins.
+export const now = () => performance.timeOrigin + performance.now()
+export type Request = { id: number; hash: string; job: Job; deadline?: number }
 export type Response = {
   id: number
   hash: string

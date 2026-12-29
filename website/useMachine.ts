@@ -1,9 +1,11 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { inspect } from '../src/engine/index.ts'
 import { code } from '../src/exact/schema.ts'
-import { playRules as rules } from '../src/engine/repetition.ts'
+import { descend, playRules as rules } from '../src/engine/repetition.ts'
 import {
   compatible,
+  clocks,
+  now,
   fingerprint,
   type Decision,
   type Request,
@@ -42,13 +44,34 @@ export function useMachine() {
   )
   const run = useCallback(
     (job: Job, done?: (d: Decision) => void) => {
+      const start = now()
       if (active.current) kill()
-      const req = { job, id: ++seq.current, hash: fingerprint(job) }
+      const timed = job.kind === 'move' && job.level === 'master'
+      const deadline = timed ? start + clocks.master : undefined
+      const legal = timed ? inspect(job.state, rules(job.variant)).moves : []
+      const fallback = legal.find((m) =>
+        inspect(descend(job.state, m), rules(job.variant)).result?.winner === job.state.turn,
+      ) ?? legal[0]
+      const req = { job, id: ++seq.current, hash: fingerprint(job), deadline }
+      let completed: Decision | undefined
       active.current = req
       set({ ...idle, busy: true })
       function fail() {
         if (active.current !== req) return
         kill()
+        if (fallback) {
+          const d: Decision = {
+            ...(completed ?? {
+              move: fallback, lines: [], pv: [fallback], assurance: 'fallback',
+              engine: 'rules', depth: 0, visits: 0, hits: 0, source: 'notRequested',
+            }),
+            limited: true,
+            elapsed: now() - start,
+          }
+          set({ busy: false, result: d, source: d.source })
+          done?.(d)
+          return
+        }
         set((s) => ({ ...s, busy: false, error: true, source: s.result?.source ?? 'networkFailed' }))
       }
       try {
@@ -65,16 +88,23 @@ export function useMachine() {
           const d = data.partial ?? data.result
           if (
             !d ||
-            (d.move &&
-              !inspect(job.state, rules(job.variant)).moves.some((m) => code(m) === code(d.move!)))
+            (fallback && !d.move) ||
+            (d.move && !(timed ? legal : inspect(job.state, rules(job.variant)).moves)
+              .some((m) => code(m) === code(d.move!)))
           )
             return fail()
+          if (timed && data.partial) {
+            completed = d
+            return
+          }
           if (data.result) clear()
           set({ busy: !data.result, result: d, source: d.source })
           if (data.result) done?.(d)
         }
         w.onerror = fail
-        timer.current = setTimeout(fail, 40000 + (job.ms ?? 3000))
+        timer.current = setTimeout(fail,
+          deadline === undefined ? 40000 + (job.ms ?? 3000) : Math.max(0, deadline - now() - 48),
+        )
         w.postMessage(req)
       } catch {
         fail()

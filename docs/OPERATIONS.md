@@ -12,7 +12,7 @@ Use New game → Playing style for the next computer game or Settings for the de
 
 ## Additional checks
 
-- `npm test` exercises the rules, repetition history, save and replay behavior, search, playing styles and room compatibility. `npm run typecheck` checks the site. The release includes the original table, 62 optional endgame packs, opening book, four learned model files and verified sparse policies. The original solver and research archives are separate.
+- `npm test` exercises the rules, repetition history, save and replay behavior, search, playing styles and room compatibility. `npm run typecheck` checks the site. The release includes the original table, 69 optional endgame packs, opening book, four learned model files and verified sparse policies. The original solver and research archives are separate.
 - `npm run puzzles:generate` rewrites the catalogue and its digest from the approved browser table. `npm run puzzles:verify` checks all objectives with the independent reference board. See [puzzles](PUZZLE_ARCHITECTURE.md).
 - `npm ci --prefix rooms` installs development tools from the second lockfile. Run `npm run rooms:check`, `npm run rooms:test` or `npm run rooms:dev`. The development process listens on loopback port 8787 and stores room data under the ignored .wrangler directory. Stop it with Ctrl+C. See [rooms](MULTIPLAYER_ARCHITECTURE.md).
 - For browser tests, install Google Chrome and run `npm install --prefix .check --no-save playwright-core@1.66.1`. Build, stop the local room service and run `npm run platform:test` then `npm run website:test`. The first test starts its own emulator. The second exercises the built worker, models, tables, storage and hosting headers. Set FOX_EXECUTABLE for another Chromium executable.

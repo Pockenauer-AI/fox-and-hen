@@ -1,7 +1,7 @@
 import { flip, radix } from '../src/perf/moves.ts'
 import type { GameState } from '../src/engine/index.ts'
 import type { SourceState } from './protocol.ts'
-import { frontier, urls } from './frontier.ts'
+import { frontier, urls } from './fullFrontier.ts'
 
 type Notice = (state: SourceState) => void
 const pop = new Uint8Array(128)

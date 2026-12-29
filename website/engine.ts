@@ -17,11 +17,11 @@ import { search } from '../src/search/search.ts'
 import type { Iteration } from '../src/search/config.ts'
 import { compile as h7 } from '../reinforcement/model.ts'
 import { compile as h6 } from '../learning/h6.ts'
-import { compileValue } from './h8.ts'
-import { evidence, bookEntry, json, valueWeights } from './evidence.ts'
+import { compileValue, memoValue } from './h8.ts'
+import { evidence, bookEntry, json, resident, valueWeights } from './evidence.ts'
 import { finishes } from './plans.ts'
 import { attack } from './aggressive.ts'
-import { houseWin } from './tactics.ts'
+import { foxWin, houseWin } from './tactics.ts'
 import { release } from './release.ts'
 import {
   strengthPolicy,
@@ -57,10 +57,25 @@ const match = (moves: readonly Move[], action: string) => {
   return m
 }
 const direct = (move: Move) => ({ move, pv: [move], lines: [{ move, pv: [move] }] })
+async function before<T>(until: number, task: Promise<T>): Promise<T> {
+  if (!Number.isFinite(until)) return task
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      task,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(Error('Optional asset timeout')), Math.max(0, until - performance.now()))
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 export async function decide(
   j: Job,
   notice: (s: SourceState) => void = () => {},
   partial?: (d: Decision) => void,
+  deadline = Infinity,
 ): Promise<Decision> {
   const start = performance.now(),
     v = j.variant,
@@ -97,6 +112,10 @@ export async function decide(
       dtm: result.winner === 'draw' ? null : 0,
     })
   const level = j.level ?? 'expert'
+  const master = j.kind === 'move' && level === 'master'
+  if (master) deadline = Math.min(deadline, start + clocks.master - 115)
+  const assetsUntil = Math.min(deadline - 420, start + 1050)
+  const optional = <T>(task: Promise<T>) => before(Number.isFinite(deadline) ? assetsUntil : Infinity, task)
   const { assisted, random, simple: weak, depth } = strengthPolicy(j)
   const seed = j.seed ?? Math.floor(Math.random() * 2 ** 32),
     rng = seededRandom(seed)
@@ -108,7 +127,7 @@ export async function decide(
       'random',
       direct(new RandomAgent().selectMove(s, moves, { rules: r, random: rng })),
     )
-  const ms = Math.min(30000, Math.max(1, Math.floor(j.ms ?? clocks[level])))
+  const ms = Math.min(master ? clocks.master : 30000, Math.max(1, Math.floor(j.ms ?? clocks[level])))
   let spent = 0
   const children = moves.map((m) => applyMove(s, m, r))
   if (aggressive) {
@@ -138,14 +157,24 @@ export async function decide(
       const f = table?.lookup(raw(placement(b)))
       return f && (f.label === 'DRAW' || rankTransfers(relevant(b))) ? f : undefined
     }
-    const until = performance.now() + (solved ? Math.min(ms, 320) : Math.min(ms * 0.15, 40))
+    const until = Math.min(deadline, performance.now() + (solved ? Math.min(ms, 320) : Math.min(ms * 0.15, 40)))
     const result = attack(s, r, moves, children, read, d, until, history, solved)
     return { ...result, practical: method, elapsed: performance.now() - start }
   }
   if (assisted) {
+    if (master && moves.length === 1 && j.engine !== 'certified' && j.ms === undefined)
+      return finish('simple', 'forced', direct(moves[0]))
     const material = count(s.hens) <= 13 || children.some((b) => count(b.hens) <= 13)
-    const support =
-      v === 'D' || v === 'R' ? await evidence(material, notice, [s, ...children]) : undefined
+    let support =
+      v === 'D' || v === 'R'
+        ? await optional(evidence(material, notice, [s, ...children])).catch(() =>
+            resident(material, 'networkFailed'))
+        : undefined
+    // Retry a transient failure while there is still a usable asset window.
+    // Searching to the end of the clock first would leave no recovery time.
+    if (master && support?.failed === 'networkFailed' && performance.now() + 50 < assetsUntil)
+      support = await optional(evidence(material, notice, [s, ...children])).catch(() =>
+        resident(material, 'networkFailed'))
     table = support?.table
     const local = support?.local
     source = support?.failed ?? (support ? 'outside' : 'unsupportedRules')
@@ -246,7 +275,7 @@ export async function decide(
       })
     if (v === 'R') {
       const t = performance.now()
-      const m = houseWin(s, moves, children, t + Math.min(ms / 5, 25))
+      const m = houseWin(s, moves, children, Math.min(deadline, t + Math.min(ms / 5, 25)))
       spent = performance.now() - t
       if (m)
         return finish('winning', 'rules', {
@@ -311,6 +340,15 @@ export async function decide(
       if (top?.outcome === 'DRAW') return finish('safe', 'rules', direct(top.move))
       return finish('unsupported', 'certified')
     }
+    if (master && side === 'foxes' && (v === 'R' || v === 'D')) {
+      const t = performance.now()
+      const proof = foxWin(s, moves, Math.min(deadline, t + Math.min(65, ms * 0.08)))
+      spent += performance.now() - t
+      if (proof)
+        return finish('winning', 'rules', {
+          ...direct(proof.move), outcome: 'FOX_WIN', upper: proof.upper, proof: 'rules',
+        })
+    }
   }
   if (
     j.book &&
@@ -320,7 +358,7 @@ export async function decide(
     !history.includes(root)
   )
     try {
-      const entry = await bookEntry(root)
+      const entry = await optional(bookEntry(root))
       if (entry && !history.includes(entry[1]) && !s.visits?.[entry[1]]) {
         const m = match(moves, entry[0])
         if (positionKey(applyMove(s, m, r)) !== entry[1]) throw Error('Stale book')
@@ -345,18 +383,21 @@ export async function decide(
   try {
     if (engine === 'h8') {
       if (v !== 'R' || !assisted) throw Error('H8V requires assisted Standard R')
-      value ??= compileValue(await valueWeights(notice))
-      evaluate = value
+      value ??= compileValue(await optional(valueWeights(notice)))
+      evaluate = memoValue(value)
     } else if (engine === 'neural' || engine === 'specialist') {
       if (v !== 'D' && v !== 'R') throw Error('Only D models')
       if (engine === 'neural') {
-        net ??= h7(await json('h7'))
+        net ??= h7(await optional(json('h7')))
         const q = net.policy(placement(s)),
           choice = q.actions[q.policy.indexOf(Math.max(...q.policy))]
         const hint = positionKey(children[moves.indexOf(match(moves, choice))])
         recent = [...history, ...children.map(positionKey).filter((x) => x !== hint)]
       } else {
-        specialist ??= h6(await json('h6'), (await json('h5')).model)
+        if (!specialist) {
+          const [h6data, h5data] = await optional(Promise.all([json('h6'), json('h5')]))
+          specialist = h6(h6data, h5data.model)
+        }
         const leaf = specialist.leaf
         evaluate = (b, m) => leaf(placement(b), m)
       }
@@ -396,7 +437,8 @@ export async function decide(
     nodes,
     timeMs: Math.max(
       1,
-      Math.floor(ms - spent - (aggressive && !weak ? Math.min(0.15 * ms, 40) : 0)),
+      Math.floor(Math.min(ms - spent, deadline - performance.now()) -
+        (aggressive && !weak ? Math.min(0.15 * ms, 40) : 0)),
     ),
     depth,
     seed,

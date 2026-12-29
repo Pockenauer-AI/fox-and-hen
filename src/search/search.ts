@@ -11,7 +11,7 @@ import {
   type Rules,
   type Move,
 } from '../engine/index.ts'
-import { descend, placement, rankTransfers, relevant } from '../engine/repetition.ts'
+import { descend, placement, rankTransfers, relevant, searchTransition } from '../engine/repetition.ts'
 import { serializeState } from '../engine/state.ts'
 import { approved } from '../exact/check.ts'
 import { code, variant, win, type Claim, type Outcome } from '../exact/schema.ts'
@@ -71,6 +71,7 @@ export function search(root: GameState, r: Rules, options: Options = {}) {
     counters11 = { research: 0, retries: 0, gated: 0, grouped: 0 }
   if (tuning && !v && !repeat) throw Error('Unsupported search context')
   const packed = tuning?.packed && (v || repeat) ? inspector(v ?? 'D') : undefined
+  const advance = repeat && packed ? searchTransition(root) : descend
   if (table && (!approved(table) || table.variant !== v))
     throw Error('Missing verification or incompatible rules')
   const rng = seededRandom(c.seed),
@@ -190,7 +191,7 @@ export function search(root: GameState, r: Rules, options: Options = {}) {
   function child(s: GameState, e: Edge) {
     if (!e.child) {
       stats.transitions++
-      e.child = generate(descend(s, e.move))
+      e.child = generate(advance(s, e.move))
     }
     return e.child
   }

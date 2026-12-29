@@ -141,8 +141,8 @@ export const reading = {
     'Die Tabellen umfassen ausgewählte Endspiele mit neun bis dreizehn Hennen in Klassisch D. W9 erfasst 14,09-mal so viele Stellungen wie W8 und 130,35-mal so viele wie W7. Überschneidungen zählen einmal. Spiegelbilder bilden eine Klasse. Weitere Tabellen lädt das Spiel bei Bedarf.',
   ],
   proofs: [
-    'An independent program checked over 1.23 billion legal continuations across 439 new regions. The longest verified hen win takes 67 turns. Separate local proofs are counted apart from the tables. Some positions may be unreachable from the opening.',
-    'Ein unabhängiges Programm prüfte mehr als 1,23 Milliarden erlaubte Fortsetzungen in 439 neuen Bereichen. Der längste nachgewiesene Hennensieg dauert 67 Züge. Lokale Beweise zählen separat. Manche Stellungen sind aus der Grundstellung eventuell unerreichbar.',
+    'W11 adds 39,946,680 positions in 54 regions with nine to eleven hens. An independent checker examined over 160 million legal moves in these regions. The longest verified hen win takes 67 turns. Local proofs count separately. Some positions may be unreachable from the opening.',
+    'W11 ergänzt 39.946.680 Stellungen in 54 Bereichen mit neun bis elf Hennen. Ein unabhängiges Programm prüfte dort über 160 Millionen legale Züge. Der längste nachgewiesene Hennensieg dauert 67 Züge. Lokale Beweise zählen separat. Manche Stellungen sind aus der Grundstellung eventuell unerreichbar.',
   ],
   perfect: [
     'Perfect play secures the best achievable result against any defence. When a win is forced, its distance assumes the winner finishes as quickly as possible and the defender delays as long as possible.',

@@ -9,6 +9,7 @@ import {
   nodes,
 } from '../../src/engine/index.ts'
 import { code } from '../../src/exact/schema.ts'
+import { repetition } from '../../src/engine/repetition.ts'
 import { key, initial, fresh, unpack, pack, play, at, share } from '../session.ts'
 import { lessons } from '../lessons.ts'
 const start = createInitialState()
@@ -79,6 +80,7 @@ await run(async (browser, url) => {
               engine: m.result?.engine,
               depth: m.result?.depth,
               assurance: m.result?.assurance,
+              action: m.result?.move,
               error: m.error,
             })
         })
@@ -137,8 +139,9 @@ await run(async (browser, url) => {
     return doc
   }
   const turn = async () => {
-    await cell('B4').click()
-    await cell('B3').click()
+    // Keep an actual search pending for the cancellation tests.
+    await cell('D4').click()
+    await cell('D3').click()
     await p.locator('h1.thinking').waitFor()
   }
   const sw = async (choice) => {
@@ -179,13 +182,32 @@ await run(async (browser, url) => {
     if (row.dialog) assert(row.dialog[0] < row.h && ['auto', 'scroll'].includes(row.dialog[2]))
   }
   await install(fresh({ ...config, level: 'master' }))
+  // The original B4-B3 position has a single compulsory reply. Exercise
+  // that path separately before testing a move with eight legal replies.
+  await cell('B4').click()
+  await cell('B3').click()
+  const forced = await check(2)
+  out.forced = await p.evaluate(() => window.calls.at(-1))
+  assert.equal(out.forced.engine, 'forced')
+  assert.equal(out.forced.level, 'master')
+  assert.equal(out.forced.source, 'notRequested')
+  assert.equal(out.forced.depth, 0)
+  assert.deepEqual(forced.moves, ['14>7|', '8>6|7'])
+  assert.equal(code(out.forced.action), forced.moves[1])
+  await restart()
   await turn()
   await p.waitForTimeout(350)
+  console.log('Master in progress', await p.evaluate(() => ({
+    elapsed: window.calls.map((x) => ({...x, elapsed: performance.now() - x.start})),
+    visible: document.visibilityState,
+    title: document.querySelector('.play h1')?.textContent,
+  })))
   assert.equal(
     await p.locator('h1.thinking').evaluate((e) => getComputedStyle(e, '::before').animationName),
     'none',
   )
   const first = await check(1)
+  assert.equal(inspect(at(unpack(first).history), repetition).moves.length, 8)
   const before = Date.now()
   await change()
   await modal.waitFor()
