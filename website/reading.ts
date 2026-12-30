@@ -137,12 +137,12 @@ export const reading = {
   longest: ['Longest fox win in turns', 'Längster Fuchssieg in Zügen'],
   roots: ['Additional local proof roots', 'Weitere lokale Beweiswurzeln'],
   inventory: [
-    'The tables cover selected Classic D endgames with nine to thirteen hens. W9 covers 14.09 times as many positions as W8 and 130.35 times as many as W7. Overlaps count once. Reflections share a class. Extra tables load only when needed.',
-    'Die Tabellen umfassen ausgewählte Endspiele mit neun bis dreizehn Hennen in Klassisch D. W9 erfasst 14,09-mal so viele Stellungen wie W8 und 130,35-mal so viele wie W7. Überschneidungen zählen einmal. Spiegelbilder bilden eine Klasse. Weitere Tabellen lädt das Spiel bei Bedarf.',
+    'These tables cover selected Classic D endgames with nine to thirteen hens. We count each position once, including whose turn it is. Reflections share a class. The game loads extra tables only as needed.',
+    'Die Tabellen umfassen ausgewählte Endspiele mit neun bis dreizehn Hennen in Klassisch D. Wir zählen jede Stellung zusammen mit der Seite am Zug nur einmal. Spiegelbilder bilden eine Klasse. Weitere Tabellen lädt das Spiel bei Bedarf.',
   ],
   proofs: [
-    'W11 adds 39,946,680 positions in 54 regions with nine to eleven hens. An independent checker examined over 160 million legal moves in these regions. The longest verified hen win takes 67 turns. Local proofs count separately. Some positions may be unreachable from the opening.',
-    'W11 ergänzt 39.946.680 Stellungen in 54 Bereichen mit neun bis elf Hennen. Ein unabhängiges Programm prüfte dort über 160 Millionen legale Züge. Der längste nachgewiesene Hennensieg dauert 67 Züge. Lokale Beweise zählen separat. Manche Stellungen sind aus der Grundstellung eventuell unerreichbar.',
+    'W12 adds 447,393,690 verified positions across 363 regions. The game checks the current history before using a winning line in Standard play. Local proofs count separately. Some positions may be unreachable from the opening.',
+    'W12 ergänzt 447.393.690 geprüfte Stellungen in 363 Bereichen. Im Standardspiel prüft das Spiel die bisherige Zugfolge, bevor es einen Gewinnweg nutzt. Lokale Beweise zählen separat. Manche Stellungen sind aus der Grundstellung eventuell unerreichbar.',
   ],
   perfect: [
     'Perfect play secures the best achievable result against any defence. When a win is forced, its distance assumes the winner finishes as quickly as possible and the defender delays as long as possible.',
@@ -153,8 +153,8 @@ export const reading = {
     'Aus der Grundstellung können Hennen in 12 Zügen keinen Sieg erzwingen, Füchse in 33 Zügen ebenfalls nicht. Ein Zug umfasst den ganzen Spielzug einer Seite. Längere Strategien bleiben offen. Für keine Seite ist ein Sieg oder auch nur ein sicherer Weg zur Vermeidung einer Niederlage bewiesen.',
   ],
   drawText: [
-    'Research uses Classic D. Endless play is drawn there. In Standard play, a third occurrence ends the game, so earlier visits can change the best result.',
-    'Die Forschung nutzt Klassisch D. Endloses Spiel ist dort remis. Im Standardspiel beendet das dritte Vorkommen die Partie. Frühere Stellungen können das beste Ergebnis verändern.',
+    'The endgame tables use Classic D. Endless play is drawn there. In Standard play, a third occurrence ends the game, so earlier visits can change the best result.',
+    'Die Endspieltabellen gelten für Klassisch D. Endloses Spiel ist dort remis. Im Standardspiel endet die Partie, wenn dieselbe Stellung zum dritten Mal auftritt. Frühere Stellungen können das beste Ergebnis verändern.',
   ],
   path: ['Research timeline', 'Forschungsverlauf'],
   foundation: ['The rules', 'Die Regeln'],
@@ -164,8 +164,8 @@ export const reading = {
   ],
   structure: ['The mathematics', 'Die Mathematik'],
   structureText: [
-    'Bounds on the number of positions and permanent formations helped isolate endgames. Certificates let a separate program check the results.',
-    'Schranken für die Zahl der Stellungen und dauerhafte Formationen halfen beim Abgrenzen von Endspielen. Ein eigenes Programm prüft die Ergebnisse mit Zertifikaten.',
+    'Some groups of hens can never leave their part of the board. That makes it possible to solve whole families of endgames. Offline, we verified 2,844,323,616 Classic D positions. The figures above cover the smaller set available during play.',
+    'Manche Hennengruppen können ihren Bereich auf dem Brett nie verlassen. So lassen sich ganze Gruppen von Endspielen lösen. Offline haben wir 2.844.323.616 Stellungen für Klassisch D geprüft. Die Zahlen oben beziehen sich auf die kleinere Auswahl, die im Spiel verfügbar ist.',
   ],
   tree: ['Looking ahead', 'Vorausdenken'],
   treeText: [
@@ -174,12 +174,24 @@ export const reading = {
   ],
   models: ['Learning to play', 'Spielen lernen'],
   modelText: [
-    'H9 studied 100,000 new Standard self-play games and 220,000 distinct blockade exercises. Training covered about 6.6 million distinct board states. Nineteen CUDA runs took 30 minutes and 38 seconds on the GPU.',
-    'H9 untersuchte 100.000 neue Standardpartien im Selbstspiel und 220.000 verschiedene Blockadeaufgaben. Das Training umfasste rund 6,6 Millionen unterschiedliche Brettstellungen. Die 19 CUDA-Trainingsläufe dauerten auf der GPU insgesamt 30 Minuten und 38 Sekunden.',
+    'In more than 400,000 training games, the foxes faced opponents that rushed for the house, set traps or tried to block both foxes. To compare two versions, we give them the same starting positions and opponents. A game still in progress at the turn limit counts as unfinished.',
+    'In über 400.000 Trainingspartien trafen die Füchse auf Gegner, die zum Stall drängten, Fallen stellten oder beide Füchse einsperren wollten. Wir vergleichen zwei Versionen mit denselben Startstellungen und Gegnern. Läuft eine Partie beim Erreichen der Zuggrenze noch, bleibt sie in der Wertung offen.',
   ],
+  forkExample: ['One jump or two?', 'Ein Sprung oder zwei?'],
+  forkText: [
+    'Eleven hens remain. The fox on E3 can take two of them, but leaving E3 lets the hens fill the house. The fox on A4 can take just one. Can you see how the foxes win after either reply?',
+    'Noch elf Hennen sind auf dem Brett. Der Fuchs auf E3 kann zwei schlagen, gibt damit aber das letzte Feld im Stall frei. Der Fuchs auf A4 kann eine Henne schlagen. Siehst du, wie die Füchse nach jeder der beiden Antworten gewinnen?',
+  ],
+  forkLink: ['Explore the capture choices', 'Die Schlagzüge untersuchen'],
+  quietExample: ['Seven moves, one win', 'Sieben Züge, ein Gewinnweg'],
+  quietText: [
+    'Nine hens remain. The foxes need just one capture, but neither can jump yet. Six of their seven moves let the hens hold a draw. Which move forces a win within thirteen turns?',
+    'Neun Hennen sind noch im Spiel. Ein einziger Schlag würde den Füchsen reichen, aber noch kann keiner springen. Nach sechs der sieben möglichen Züge können die Hennen ein Remis halten. Welcher Zug erzwingt den Sieg in höchstens 13 Zügen?',
+  ],
+  quietLink: ['Find the winning move', 'Den Gewinnzug finden'],
   match: [
-    'Aggressive plays for wins, even at the risk of defeat. Optimal keeps the previous approach. Hints and analysis use conventional play. W9 expanded the tables for H8V. At three seconds per move against W8, W9 won 19 games and lost 17. Repetition ended 17 games in a draw and 43 reached the test limit.',
-    'Offensiv spielt auf Sieg und riskiert dafür Niederlagen. Optimal behält die bisherige Spielweise bei. Tipps und Analysen bleiben davon unabhängig. W9 erweiterte die Tabellen für H8V. Bei drei Sekunden pro Zug gewann W9 gegen W8 19 Partien und verlor 17. Weitere 17 endeten durch Wiederholung remis und 43 erreichten die Testgrenze.',
+    'Choose a difficulty and the computer takes care of the strategy. It can risk a draw to play for a win. Hints and Analysis evaluate the position independently, so their suggestions can differ from the move you saw in a game.',
+    'Du wählst die Spielstärke, der Computer übernimmt die Strategie. Er kann ein sicheres Remis riskieren, um auf Sieg zu spielen. Tipps und Analyse bewerten die Stellung unabhängig davon. Ihre Vorschläge können deshalb vom gespielten Zug abweichen.',
   ],
   questions: ['Open questions', 'Offene Fragen'],
   further: [

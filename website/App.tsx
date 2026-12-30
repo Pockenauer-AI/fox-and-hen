@@ -401,9 +401,7 @@ export function App() {
               mode: 'computer',
               side: 'hens',
               level: 'beginner',
-              engine: 'auto',
               variant: 'R',
-              book: false,
             })
           }
         />

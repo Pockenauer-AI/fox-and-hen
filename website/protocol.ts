@@ -1,16 +1,37 @@
 import type { GameState, Move } from '../src/engine/index.ts'
-import { hashState } from '../src/engine/index.ts'
+import { count, hashState, inspect } from '../src/engine/index.ts'
+import { advanceGenerated } from '../src/engine/transition.ts'
 import { type Outcome } from '../src/exact/schema.ts'
-import { playRules as rules, type PlayVariant as Variant } from '../src/engine/repetition.ts'
+import { placement, playRules as rules, type PlayVariant as Variant } from '../src/engine/repetition.ts'
 import type { Engine, Level } from './session.ts'
 export const clocks = { beginner: 0, easy: 20, intermediate: 100, hard: 250, expert: 700, master: 3000 }
+// Reserve extra time to validate and display a move after expensive setup.
+// Only the internal stop times change. The caller's deadline stays fixed.
+export function extraReserve(state: GameState, elapsed: number) {
+  return elapsed >= 320 || (state.visits && Object.keys(state.visits).length >= 384) ? 150 : 0
+}
+// Only for the emergency move prepared from the live list. A win by
+// material, henhouse or immobilization takes precedence over repetition.
+// A repetition by itself cannot win, so no child needs a history copy here.
+export function emergencyMove(state: GameState, variant: Variant, legal: readonly Move[]) {
+  if (!legal.length) return undefined
+  if (state.turn === 'foxes' && legal[0].captures.length) {
+    const n = count(state.hens)
+    const mate = legal.find((m) => n - m.captures.length < 9)
+    if (mate) return mate
+  }
+  const root = placement(state)
+  const terminalRules = { ...rules(variant), threefold: false }
+  return legal.find((m) =>
+    inspect(advanceGenerated(root, m), terminalRules).result?.winner === state.turn,
+  ) ?? legal[0]
+}
 export type EngineName = Engine | 'certified'
 export type Job = {
   kind: 'move' | 'hint' | 'analyse' | 'deep' | 'review' | 'control'
   state: GameState
   variant: Variant
   level?: Level
-  style?: 'aggressive' | 'optimal'
   engine?: EngineName
   ms?: number
   nodes?: number

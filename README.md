@@ -9,57 +9,47 @@ Can two foxes stop twenty hens from taking the henhouse? Play either side of thi
 ## Features
 
 - Choose from **six AI levels**, play on the same board or invite a friend to a private online room. No account is required. Master budgets about three seconds for the whole decision, including worker startup and evidence loading.
-- Pick a **playing style** at any difficulty. **Aggressive** is the default for new computer games. It plays for a win and may risk losing a drawn position. **Optimal** prefers a safe draw to a loss. With local saving enabled, your choice carries over to the next game.
+- Choose a difficulty and the computer handles strategy. It looks for a win and may risk losing a drawn position. Earlier saves and imported games keep their rules, history, results and level.
 - Solve **384 independently verified Classic D puzzles** across eight categories. The daily challenge changes at midnight UTC. A slower winning move gets different feedback from a losing one.
 - Standard R is the default. Threefold repetition of the same board with the same player to move ends the game in a draw. Classic D allows continued play. Older games and rooms keep their rules.
 - Ask for a hint, explore a position, follow a suggested line or review an entire game.
 - Learn through eight interactive lessons. Switch between English and German and choose whether to save progress on this device.
 
-## Technical highlights
+## How the computer plays
 
-Two 33-bit bitboards represent the pieces. One legal action includes the whole capture sequence, with every landing and victim in order. A separate array-based engine checks moves independently.
+With nine hens left, one jump wins. Earlier in the game a longer jump can be a trap. In a [position with eleven hens](https://fox-and-hen.pages.dev/#analysis?v=2&rules=R&p=3433f.2400.foxes%7C3433f.2400.foxes%3A1), the fox on E3 can take two hens by jumping to C5 and then A3. That leaves E3 open and the hens can fill the house immediately. The other fox can take just one hen by jumping from A4 to C4. The hens have two replies and the foxes can win on the next turn after either one. The [tactical test](website/master.test.ts) checks both replies.
 
-The browser runs iterative alpha–beta search in a Web Worker. Transposition tables reuse earlier results. Neural evaluation and learned move ordering draw on self-play and reinforcement-learning experiments. From Hard through Master both styles take a compatible verified win first. Optimal also follows drawing and longest-resistance policies. Outside proof coverage, both rely on estimates.
+The computer considers complete moves, including every landing and victim in a compulsory capture sequence. It looks for ways to restrict access to the house, keep both foxes mobile and punish mistakes. From Hard through Master it takes a verified winning line when one is available and compatible with the game's history. It prefers the shortest proven win. The first three levels deliberately leave room for practice.
 
-## How Aggressive plays
+**Analysis is independent.** A hint may recommend keeping a draw even when the playing computer risks it. Analysis distinguishes an exact distance from a verified upper bound. A bound of seven means the side can finish in at most seven turns. A faster win might exist. One turn is one player's complete move.
 
-Aggressive treats a draw and defeat equally when scoring a finished game. It considers several plausible replies and looks for ways to convert a defensive error. It can decline a repetition, prepare a sacrifice or switch the attack to another entry. A third occurrence still ends a Standard game.
+## What changed in W12
 
-Hints, Analysis and certified puzzles keep their usual mathematical meaning. A risky computer move can therefore differ from the recommendation. Changing the style in a game leaves the moves already played intact.
+The former style controls are gone. Set the difficulty on the board or when starting a game. The computer uses one strategy at each level, including when you import an older game.
 
-With automatic engine selection in Standard R, **Aggressive Master uses H6-noValue for hens and H8V for foxes**. Hard and Expert use H8V on both sides. Optimal keeps the previous H8V behavior. These choices apply when no compatible winning policy takes priority.
+The browser represents both armies with 33-bit bitboards. Iterative alpha–beta search runs in a Web Worker. A separate cell-array implementation checks the rules in tests. The proof checker replays every required defense before accepting a new tactical win. A small optional WebAssembly module accelerates this search. The [build instructions](docs/OPERATIONS.md) include a reproducibility check.
 
-## What changed in W11
+Master starts the clock before the worker starts. The browser prepares a legal action first and keeps the latest completed search result. Missing or damaged files can reduce playing strength. A slow connection can cost a winning line. Suspending the browser or a busy operating system can delay the visible response. Solo games and analysis run locally.
 
-The foxes can now prove short wins by checking every legal hen reply, up to seven complete turns. A shorter jump can be the only way to win. In one [tested position](website/master.test.ts), taking two hens lets the hens fill the house immediately. Taking one leaves two possible replies, and the foxes can win after either.
+### How we measure strength
 
-The browser keeps the latest completed search result and prepares a legal move before waiting for optional files. When time runs short it can play without a missing table or model. A slow connection can still cost the computer a winning line. Browser suspension or a busy operating system can delay the visible response.
+Try [a position with seven choices](https://fox-and-hen.pages.dev/#analysis?v=2&rules=R&p=65020027.2010.foxes%7C65010017.2008.hens%3A1%7C65010017.2100.foxes%3A1%7C65010027.2008.foxes%3A1%7C65010027.2010.hens%3A1%7C65020027.2010.foxes%3A1) from a test game. The foxes have seven legal moves and need just one capture. A4–B4 forces a win in 13 turns against the longest defense. Each of the other six moves lets the hens hold a draw. The previous version chose D2–E3 in this game. The expanded endgame data lets W12 prove the win. This example was chosen to illustrate the difference.
 
-### How much stronger is it?
+A victory counts only when the game reaches a winning terminal position. We report losses, draws and games still running at the move limit separately. Comparisons use the same starting positions and computer opponents on both sides of the comparison. The opponents model different strengths and approaches. They cannot tell us how often a particular human would win.
 
-The evidence supports better coverage and faster search. **The comparison did not show a higher win rate.** We paired the released W10 worker and the W11 candidate on the same 32 starting positions in Standard R, with a three-second decision limit, Aggressive style and the opening book disabled. The opponents were computer policies. A game still running at 120 turns counted as unfinished.
+In an independent three-second browser test, the new Master fox controller won **15 of 32 games** against strong, fallible and adversarial opponents. The previous release won **7 of 32** from the same starts. Seven games with the new controller and twelve with the previous one were still unfinished at 360 turns. Neither controller beat the six held-out adversaries.
 
-| Side and opponent | W10 wins | W11 wins | Unfinished W10 / W11 |
-|---|---:|---:|---:|
-| Foxes against Easy and Intermediate | 8/8 | 8/8 | 0 / 0 |
-| Foxes against stronger and held-out opponents | 4/16 | 3/16 | 10 / 9 |
-| Hens against all opponents | 2/8 | 2/8 | 2 / 2 |
-
-Neither side met the predeclared condition to extend the trial. With so many unfinished games, the eventual outcome is uncertain. We kept both evaluators. A new neural model and experimental rankings based on estimated opponent errors also failed to earn a place in Master. Those rankings estimate chances against a particular opponent. Only verified evidence can establish a forced win.
+Across all 42 fox starts, the new controller won 24 games and the previous release won 15. The experimental hen controller won four of 14 against zero for the previous one. That result fell short of the statistical threshold set before play. W12 therefore uses the [G4leaf evaluator for foxes and H6-noValue for hens](website/master.ts).
 
 ## Mathematical research
 
-W11 makes **375,273,700 exactly solved Classic D positions** available, including **99,547,148 proven draws**. Left-right reflection reduces this to **187,671,450 classes**. The longest verified wins take **122 turns for foxes** and **67 for hens** against optimal defense. A turn includes every jump in a capture sequence.
+**The opening remains unsolved.** Neither side has a proven way to force a win or even to avoid defeat from the initial position. In a separate blockade with foxes on D1 and D5, the hens can avoid losing whichever side moves first. A forced win there remains an open question.
 
-The seven extra packs cover 39,946,680 positions across 54 regions with nine to eleven hens. An independent board implementation checked 160,417,213 legal continuations. The browser checks repetition history before applying a Classic result to a Standard game.
+W12 makes **822,667,390 exactly solved Classic D positions** available, including **267,391,556 proven draws**. We count the side to move. Combining left–right reflections gives 411,389,986 classes. Some positions may be unreachable from the opening. Another 145 local proof roots are counted separately.
 
-In a targeted test of 12 newly covered fox wins, the same controller finished 8 without the new packs and all 12 with them. Each test used a 100 ms search allowance and an opponent that delayed defeat as long as possible within verified play. The sample measures conversion on those selected positions. It cannot predict how often they arise in ordinary play.
+The 58 additional endgame packs cover 447,393,690 positions in 363 regions. The browser checks the history before applying a Classic result to a Standard game. For repetition, a mirror image is a different position unless it is physically identical.
 
-The original table and 69 optional packs total 58,322,932 compressed bytes. The browser loads evidence on demand and verifies its integrity. The 66 row-pattern packs share a 32 MiB decoded cache, separate from the original table, three earlier packs and working memory.
-
-**H8V remains the evaluator for assisted Optimal play in Standard.** H9 studied 100,000 new Standard self-play games, 220,000 distinct blockade exercises and about 6.6 million distinct training states. Nineteen CUDA runs took 30 minutes and 38 seconds. The newer models showed no conclusive advantage in timed games. The main gain comes from broader exact coverage.
-
-Another 145 local proof roots are counted separately. In a studied D1 blockade, the hens can avoid losing with either side to move. A forced win remains unproved, and the playing engine may choose a different strategy. **The standard opening remains unsolved.**
+The original table and 127 additional packs total 104,776,418 compressed bytes. Only relevant files load during play. Each file is verified against its digest. The 124 row-pattern packs share a 32 MiB decoded cache, separate from the original table, three earlier packs and other working memory.
 
 ## Getting started
 

@@ -1,10 +1,12 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { inspect } from '../src/engine/index.ts'
 import { code } from '../src/exact/schema.ts'
-import { descend, playRules as rules } from '../src/engine/repetition.ts'
+import { playRules as rules } from '../src/engine/repetition.ts'
 import {
   compatible,
   clocks,
+  emergencyMove,
+  extraReserve,
   now,
   fingerprint,
   type Decision,
@@ -49,9 +51,7 @@ export function useMachine() {
       const timed = job.kind === 'move' && job.level === 'master'
       const deadline = timed ? start + clocks.master : undefined
       const legal = timed ? inspect(job.state, rules(job.variant)).moves : []
-      const fallback = legal.find((m) =>
-        inspect(descend(job.state, m), rules(job.variant)).result?.winner === job.state.turn,
-      ) ?? legal[0]
+      const fallback = emergencyMove(job.state, job.variant, legal)
       const req = { job, id: ++seq.current, hash: fingerprint(job), deadline }
       let completed: Decision | undefined
       active.current = req
@@ -102,8 +102,9 @@ export function useMachine() {
           if (data.result) done?.(d)
         }
         w.onerror = fail
+        const margin = timed ? 48 + extraReserve(job.state, now() - start) : 0
         timer.current = setTimeout(fail,
-          deadline === undefined ? 40000 + (job.ms ?? 3000) : Math.max(0, deadline - now() - 48),
+          deadline === undefined ? 40000 + (job.ms ?? 3000) : Math.max(0, deadline - now() - margin),
         )
         w.postMessage(req)
       } catch {

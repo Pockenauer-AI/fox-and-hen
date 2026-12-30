@@ -2,6 +2,7 @@ import { createServer } from 'node:http'
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { resolve, extname, sep } from 'node:path'
 import { once } from 'node:events'
+import { responseHeaders } from '../hosting.ts'
 export const dir = process.env.FOX_DIST ?? 'dist'
 export const suite = process.env.FOX_SUITE || 'platform'
 if (!/^[a-z0-9-]+$/.test(suite)) throw Error('Invalid test directory')
@@ -13,17 +14,6 @@ export const write = (name, x) =>
 export async function run(test, { software = false } = {}) {
   const root = resolve(dir)
   const headers = readFileSync(root + '/_headers', 'utf8')
-    .trim()
-    .split(/\r?\n(?=\/)/)
-    .map((rule) => {
-      const [pattern, ...lines] = rule.split(/\r?\n/)
-      return {
-        pattern,
-        fields: Object.fromEntries(
-          lines.map((line) => [line.split(':')[0].trim(), line.slice(line.indexOf(':') + 1).trim()]),
-        ),
-      }
-    })
   const server = createServer((req, res) => {
     let path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname)
     if (!path.startsWith('/fox/')) {
@@ -37,9 +27,7 @@ export async function run(test, { software = false } = {}) {
       return
     }
     const pathname = path.slice(4)
-    for (const { pattern, fields } of headers)
-      if (pattern.endsWith('*') ? pathname.startsWith(pattern.slice(0, -1)) : pattern === pathname)
-        for (const [k, v] of Object.entries(fields))
+    for (const [k, v] of responseHeaders(headers, pathname))
           res.setHeader(
             k,
             process.env.FOX_LOCAL_ROOMS && k.toLowerCase() === 'content-security-policy'
@@ -63,6 +51,7 @@ export async function run(test, { software = false } = {}) {
         'content-type':
           {
             '.js': 'text/javascript',
+            '.wasm': 'application/wasm',
             '.css': 'text/css',
             '.json': 'application/json',
             '.html': 'text/html',

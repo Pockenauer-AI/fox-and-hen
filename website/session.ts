@@ -14,20 +14,15 @@ import { playRules as rules, type PlayVariant as Variant } from '../src/engine/r
 import { begin, push, seek, type History } from '../src/ui/history.ts'
 
 export const levels = ['beginner', 'easy', 'intermediate', 'hard', 'expert', 'master'] as const
-export const styles = ['aggressive', 'optimal'] as const
-export type Style = (typeof styles)[number]
-export const engines = ['auto', 'classic', 'fast', 'neural', 'specialist'] as const
+const legacyEngines = ['auto', 'classic', 'fast', 'neural', 'specialist'] as const
 export const variants = ['R', 'D', 'F', 'E'] as const
 export type Level = (typeof levels)[number]
-export type Engine = (typeof engines)[number]
+export type Engine = (typeof legacyEngines)[number]
 export type Config = {
   mode: 'local' | 'computer'
   side: Side | 'random'
   level: Level
-  style: Style
-  engine: Engine
   variant: Variant
-  book: boolean
 }
 export type Preferences = {
   lang: 'en' | 'de'
@@ -66,10 +61,7 @@ export const initial: Preferences = {
     mode: 'computer',
     side: 'hens',
     level: 'intermediate',
-    style: 'aggressive',
-    engine: 'auto',
     variant: 'R',
-    book: false,
   },
 }
 export const other = (s: Side): Side => (s === 'hens' ? 'foxes' : 'hens')
@@ -80,7 +72,7 @@ export function fresh(
   rng = Math.random,
 ): Match {
   return {
-    config,
+    config: playingOptions(config),
     human: config.side === 'random' ? (rng() < 0.5 ? 'hens' : 'foxes') : config.side,
     history: begin(
       config.variant === 'R' && start.visits ? start : startPosition(start, rules(config.variant)),
@@ -127,25 +119,24 @@ export const limit = 2500
 function check(value: unknown): asserts value {
   if (!value) throw Error('Invalid game')
 }
-function config(x: unknown): Config {
+// Read the older schema, but copy only player choices that still apply.
+// The same boundary covers new games, restarts, preferences and exports.
+function playingOptions(x: unknown): Config {
   check(x && typeof x === 'object')
-  const a = x as Config
+  const a = x as Config & { style?: string; engine?: Engine; book?: boolean }
   check(
     ['computer', 'local'].includes(a.mode) &&
       ['random', 'hens', 'foxes'].includes(a.side) &&
       levels.includes(a.level) &&
       variants.includes(a.variant) &&
-      (a.style === undefined || styles.includes(a.style)) &&
-      engines.includes(a.engine ?? 'auto') &&
+      (a.style === undefined || a.style === 'aggressive' || a.style === 'optimal') &&
+      legacyEngines.includes(a.engine ?? 'auto') &&
       typeof (a.book ?? false) === 'boolean',
   )
   return {
     mode: a.mode,
     side: a.side,
     level: a.level,
-    style: a.style ?? 'aggressive',
-    engine: a.engine ?? 'auto',
-    book: a.book ?? false,
     variant: a.variant,
   }
 }
@@ -166,7 +157,7 @@ export function pack(g: Match, save = false) {
   const h = g.history
   return {
     format: 'fox-hen/2',
-    config: g.config,
+    config: playingOptions(g.config),
     human: g.human,
     start: serializeState(h.entries[0].state),
     moves: h.entries.slice(1, save ? undefined : h.index + 1).map((x) => code(x.move!)),
@@ -184,9 +175,7 @@ export function unpack(doc: unknown): Match {
       Array.isArray(x.moves) &&
       x.moves.length <= limit,
   )
-  const cfg = config(x.config)
-  // Preserve the opponent in saved games from before styles were introduced.
-  if (x.config.style === undefined) cfg.style = 'optimal'
+  const cfg = playingOptions(x.config)
   check((x.human === 'hens' || x.human === 'foxes') && (cfg.side === 'random' || x.human === cfg.side))
   check(x.format !== 'fox-hen/1' || cfg.variant !== 'R')
   const history = begin(parseStart(x.start, cfg.variant)),
@@ -253,7 +242,7 @@ const readPrefs = (value: unknown): Preferences => {
   if (x.lang === 'de') p.lang = x.lang
   if (['top', 'bottom', 'player'].includes(x.orientation)) p.orientation = x.orientation
   if (Number.isInteger(x.lesson) && x.lesson >= 0 && x.lesson <= 8) p.lesson = x.lesson
-  if (x.defaults) p.defaults = config(x.defaults)
+  if (x.defaults) p.defaults = playingOptions(x.defaults)
   return p
 }
 export function restore(get = () => localStorage.getItem(key)): Store {
@@ -294,7 +283,7 @@ export function persist(
     write(
       JSON.stringify({
         version: 2,
-        prefs,
+        prefs: { ...prefs, defaults: playingOptions(prefs.defaults) },
         game: pack(g, true),
         archive: list.slice(0, 12).map((x) => pack(x)),
       }),

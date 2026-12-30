@@ -19,7 +19,7 @@ import type { Decision, Line } from './protocol.ts'
 
 type Fact = (s: GameState) => { label: Outcome; dtm: number | null } | undefined
 const classical = evaluator('H4')
-export const utility = (side: Side, winner: Side | 'draw') => (winner === side ? 1 : -1)
+export const utility = (side: Side, winner: Side | 'draw') => Number(winner === side)
 const logistic = (x: number) => 1 / (1 + Math.exp(-x))
 
 // Opportunities to bring a second hen to a vacancy, prepare a forced release,
@@ -95,7 +95,7 @@ export function attack(
   function chance(b: GameState, depth: number): number {
     if (--budget < 0 || performance.now() > deadline) throw expired
     const a = inspect(b, r)
-    if (a.result) return (1 + utility(side, a.result.winner)) / 2
+    if (a.result) return utility(side, a.result.winner)
     const f = fact(b)
     if (f?.label === win(side)) return 1
     if (!depth) {

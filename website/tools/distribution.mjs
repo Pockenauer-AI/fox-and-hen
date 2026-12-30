@@ -4,11 +4,12 @@ import { createHash } from 'node:crypto'
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { extname } from 'node:path'
 import { valueDigest } from '../valueDigest.ts'
-import { frontier } from '../fullFrontier.ts'
+import { frontier } from '../tinyFrontier.ts'
 import { locked } from '../locked.ts'
 import { release } from '../release.ts'
+import { kernelPin } from '../kernelPin.ts'
 import './notices.mjs'
-import { headers as siteHeaders } from '../hosting.ts'
+import { headers as siteHeaders, responseHeaders } from '../hosting.ts'
 
 const read = (f) => readFileSync(f)
 export const hash = (b) => createHash('sha256').update(b).digest('hex')
@@ -20,6 +21,7 @@ const mime = {
   '.css': 'text/css',
   '.json': 'application/json',
   '.bin': 'application/octet-stream',
+  '.wasm': 'application/wasm',
   '.txt': 'text/plain',
   '.svg': 'image/svg\\+xml',
   '.woff': 'font/woff',
@@ -117,6 +119,15 @@ export function inventory(root = 'dist') {
   }
   assert(files.length <= 20000)
   const h8 = asset('h8v', 'bin')
+  const module = asset('cross33', 'wasm')
+  assert.equal(module.sha256, kernelPin.sha)
+  assert.equal(module.bytes, kernelPin.bytes)
+  assert(read(root + '/' + worker.path).includes(module.path.slice(7)))
+  assert(!html.includes(module.path.slice(7)))
+  const binary = new WebAssembly.Module(read(root + '/' + module.path))
+  assert.deepEqual(WebAssembly.Module.imports(binary).map(({module, name, kind}) => [module, name, kind]).sort(), [
+    ['env', 'notify', 'function'], ['env', 'overdue', 'function'], ['env', 'probe', 'function'],
+  ])
   assert.equal(h8.sha256, valueDigest)
   assert.equal(h8.bytes, 13168)
   assert(read(root + '/' + worker.path).includes(h8.path.slice(7)))
@@ -124,7 +135,7 @@ export function inventory(root = 'dist') {
     files.filter((f) => !allowed.has(f.path)),
     [],
   )
-  assert.equal(files.length, 25 + frontier.packs.length)
+  assert.equal(files.length, 26 + frontier.packs.length)
   return {
     fingerprint: hash(JSON.stringify(files)),
     bytes: files.reduce((s, f) => s + f.bytes, 0),
@@ -181,21 +192,12 @@ export async function inspectHost(origin, manifest) {
     const sha256 = hash(Buffer.from(await res.arrayBuffer()))
     assert.equal(sha256, file.sha256, path)
     if (path.endsWith('.bin')) assert(!headers.get('content-encoding'))
-    for (const line of siteHeaders()
-      .toString()
-      .trim()
-      .split(/\r?\n(?=\/)/)) {
-      const [pattern, ...rules] = line.split(/\r?\n/)
-      if (
-        pattern !== '/*' &&
-        pattern !== '/' + path &&
-        !(pattern === '/assets/*' && path.startsWith('assets/'))
-      )
-        continue
-      for (const rule of rules) {
-        const i = rule.indexOf(':'),
-          k = rule.slice(0, i).trim()
-        assert((headers.get(k) || '').includes(rule.slice(i + 1).trim()), path + ' ' + k)
+    for (const [key, expected] of responseHeaders(siteHeaders(), '/' + path)) {
+      const received = headers.get(key) || ''
+      assert(received.includes(expected), path + ' ' + key)
+      if (key === 'content-security-policy') {
+        assert(!received.includes("'unsafe-eval'"), path)
+        assert.equal(received.includes("'wasm-unsafe-eval'"), /^assets\/worker-[\w-]+\.js$/.test(path), path)
       }
     }
     assert(!headers.get('set-cookie'), 'Review host cookies')

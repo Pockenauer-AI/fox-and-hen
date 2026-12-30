@@ -44,6 +44,11 @@ for (const [i, name] of packages.entries()) {
     body +
     '\n```\n'
 }
+notices +=
+  '\n## Rust runtime in the optional WebAssembly search module\n\n' +
+  'The following notices accompany the Rust standard library distribution. ' +
+  'Compiler components listed in its copyright file may be build tools only.\n\n```text\n' +
+  read('website/portable/rust-notices.txt') + '\n```\n'
 if (process.argv.includes('--write')) writeFileSync('THIRD_PARTY_NOTICES.md', notices)
 else
   assert.equal(

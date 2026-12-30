@@ -1,15 +1,16 @@
 import { flip, radix } from '../src/perf/moves.ts'
 import type { GameState } from '../src/engine/index.ts'
 import type { SourceState } from './protocol.ts'
-import { frontier, urls } from './fullFrontier.ts'
+import { frontier, urls } from './tinyFrontier.ts'
 
 type Notice = (state: SourceState) => void
 const pop = new Uint8Array(128)
 for (let i = 1; i < 128; i++) pop[i] = pop[i >> 1] + (i & 1)
 export function formation(h: number) {
-  if ((h & 7) !== 7) return ''
+  const count = pop[h & 7]
+  if (count < 2) return ''
   return (
-    '3' +
+    String(count) +
     pop[(h >>> 3) & 7] +
     pop[(h >>> 6) & 127] +
     pop[(h >>> 13) & 127] +

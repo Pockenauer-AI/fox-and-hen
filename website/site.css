@@ -306,10 +306,6 @@ legend {
   padding: 0;
   margin-bottom: 8px;
 }
-.playingStyle p {
-  margin: 7px 0 0;
-  font-size: 0.9rem;
-}
 .setup {
   gap: 16px;
 }
@@ -376,6 +372,10 @@ summary:hover {
 .setting input[type='number'] {
   max-width: 62%;
   min-width: 0;
+}
+.setup details .setting select,
+.settings details .setting select {
+  max-width: calc(100% - 76px);
 }
 .setting input[type='number'] {
   font: inherit;
@@ -629,6 +629,17 @@ input[role='switch']:checked {
   .setting select {
     font-size: 13px;
     padding: 7px 4px;
+  }
+  .setup details .setting,
+  .settings details .setting {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+  .setup details .setting select,
+  .settings details .setting select {
+    width: 100%;
+    max-width: 100%;
   }
   .hintBox {
     padding: 12px 16px;

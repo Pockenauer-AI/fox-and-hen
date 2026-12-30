@@ -12,7 +12,8 @@ import { win, code, type Outcome } from '../src/exact/schema.ts'
 import { playRules as rules } from '../src/engine/repetition.ts'
 import { placement, relevant, rankTransfers } from '../src/engine/repetition.ts'
 import { raw } from '../src/perf/moves.ts'
-import { RandomAgent, seededRandom } from '../src/agents/Agent.ts'
+import { seededRandom } from '../src/agents/Agent.ts'
+import { advanceGenerated } from '../src/engine/transition.ts'
 import { search } from '../src/search/search.ts'
 import type { Iteration } from '../src/search/config.ts'
 import { compile as h7 } from '../reinforcement/model.ts'
@@ -22,6 +23,9 @@ import { evidence, bookEntry, json, resident, valueWeights } from './evidence.ts
 import { finishes } from './plans.ts'
 import { attack } from './aggressive.ts'
 import { foxWin, houseWin } from './tactics.ts'
+import { masterPolicy, searchPlan } from './master.ts'
+import { denseRank } from './dense-rank.ts'
+import { cached, portable, discard, type Kernel, type Iteration as PortableIteration } from './portable.ts'
 import { release } from './release.ts'
 import {
   strengthPolicy,
@@ -119,26 +123,25 @@ export async function decide(
   const { assisted, random, simple: weak, depth } = strengthPolicy(j)
   const seed = j.seed ?? Math.floor(Math.random() * 2 ** 32),
     rng = seededRandom(seed)
-  const aggressive = j.kind === 'move' && j.style === 'aggressive' && j.engine !== 'certified'
+  const playing = j.kind === 'move' && j.engine !== 'certified'
   const method = 'initiative'
-  if (random && !aggressive)
-    return finish(
-      'simple',
-      'random',
-      direct(new RandomAgent().selectMove(s, moves, { rules: r, random: rng })),
-    )
+  if (playing && side === 'foxes' && moves[0]?.captures.length) {
+    const remaining = count(s.hens)
+    const mate = moves.find((m) => remaining - m.captures.length < 9)
+    if (mate) {
+      if (!assisted) return finish('simple', 'rules', { ...direct(mate), practical: method })
+      return finish('exact', 'rules', {
+        ...direct(mate), outcome: 'FOX_WIN', dtm: 1, proof: 'rules', practical: method,
+      })
+    }
+  }
   const ms = Math.min(master ? clocks.master : 30000, Math.max(1, Math.floor(j.ms ?? clocks[level])))
   let spent = 0
-  const children = moves.map((m) => applyMove(s, m, r))
-  if (aggressive) {
+  const children = moves.map((m) => advanceGenerated(s, m))
+  if (playing) {
     const wins = children.findIndex((b) => inspect(b, r).result?.winner === side)
     if (wins >= 0 && !assisted)
-      return finish('exact', 'rules', {
-        ...direct(moves[wins]),
-        outcome: win(side),
-        dtm: 1,
-        practical: method,
-      })
+      return finish('simple', 'rules', { ...direct(moves[wins]), practical: method })
     if (random) {
       const active = moves.filter((_, i) => !inspect(children[i], r).result)
       const list = active.length ? active : moves
@@ -151,8 +154,74 @@ export async function decide(
   let table: Awaited<ReturnType<typeof evidence>>['table']
   let broken = false
   const history = j.recent?.slice(-8) ?? []
+  const normalMaster = master && playing && (v === 'R' || v === 'D') &&
+    j.nodes === undefined && ms === clocks.master
+  const plan = searchPlan[side]
+  const accelerated = normalMaster && v === 'R' ? plan.mode : null
+  const eligible = normalMaster && moves.length <= 2048 &&
+    (!s.visits || Object.keys(s.visits).length <= 513)
+  let declined = false
+  async function getKernel(): Promise<Kernel | undefined> {
+    if (!eligible || declined) return
+    const warm = cached()
+    if (warm) return warm
+    if (performance.now() + 8 >= assetsUntil) {
+      declined = true
+      return
+    }
+    try {
+      return await optional(portable())
+    } catch {
+      declined = true
+      return
+    }
+  }
+  const byte = (k: number) => {
+    const z = table?.lookup(k)
+    if (!z) return 0
+    if (z.label === 'DRAW') return 1
+    return z.dtm == null ? 0 : (z.label === 'FOX_WIN' ? 128 : 2) + z.dtm
+  }
+  // Keep the entire original winning response ready. A shorter line can
+  // replace it only after independent, complete certificate verification.
+  async function bounded(existing?: Decision) {
+    let best = existing
+    if (!eligible || !masterPolicy.proofs || broken || (best?.upper ?? Infinity) <= 3) return best
+    const kernel = await getKernel()
+    if (!kernel) return best
+    const pick = (z: {move: Move; upper: number; visits?: number; hits?: number}) => {
+      if (z.upper < (best?.upper ?? Infinity)) {
+        best = finish('winning', 'rules', {
+          ...direct(z.move), proof: 'rules', upper: z.upper, outcome: win(side),
+          visits: z.visits ?? 0, hits: z.hits ?? 0, practical: method,
+        })
+      }
+    }
+    const saved = kernel.recall(s, moves)
+    if (saved) pick(saved)
+    const limit = Math.min(15, (best?.upper ?? 16) - 1)
+    if (limit <= 2 || performance.now() + 20 >= deadline) return best
+    if (best) partial?.(best)
+    const t = performance.now()
+    const until = Math.min(deadline - 20, t + (best ? 110 : side === 'hens' ? 50 : 96))
+    const verifyUntil = Math.min(deadline - 6, until + 68)
+    try {
+      const z = kernel.prove(s, moves, {
+        nodes: 290000, depth: limit, until, verifyUntil, lookup: table ? byte : undefined,
+      })
+      if (z) pick(z)
+    } catch {
+      if (performance.now() < verifyUntil) {
+        declined = true
+        discard()
+      }
+    }
+    spent += performance.now() - t
+    if (best) best.elapsed = performance.now() - start
+    return best
+  }
   function practical(d: Decision, solved = true): Decision {
-    if (!aggressive || !d.move || d.outcome === win(side) || broken) return d
+    if (!playing || !d.move || d.outcome === win(side) || broken) return d
     const read = (b: GameState) => {
       const f = table?.lookup(raw(placement(b)))
       return f && (f.label === 'DRAW' || rankTransfers(relevant(b))) ? f : undefined
@@ -180,9 +249,12 @@ export async function decide(
     source = support?.failed ?? (support ? 'outside' : 'unsupportedRules')
     limited = !!support?.failed
     const base = table?.lookup(raw(placement(s)))
-    const exact = rankTransfers(s) ? base : undefined
+    // Broaden only the dense root check. Sparse strategies and search
+    // probes cannot use this inference without a complete distance rank.
+    const usable = rankTransfers(s) || (v === 'R' && denseRank(j.state, base, table?.lookup))
+    const exact = usable ? base : undefined
     historyLimited =
-      v === 'R' && !rankTransfers(s) && !!(base || local?.(root)) && base?.label !== 'DRAW'
+      v === 'R' && !usable && !!(base || local?.(root)) && base?.label !== 'DRAW'
     const rootProof = table?.proof(raw(placement(s)))
     const fact = (b: GameState): { label: Outcome; dtm: number | null } | undefined => {
       const end = inspect(b, r).result
@@ -231,7 +303,7 @@ export async function decide(
       )
     if (exact) {
       if (
-        (lines.length === moves.length || (s.visits?.[root] === 2 && exact.label === win(side))) &&
+        (lines.length === moves.length || exact.label === win(side)) &&
         top?.outcome === exact.label &&
         top.dtm === exact.dtm
       ) {
@@ -252,27 +324,28 @@ export async function decide(
       limited = true
       source = 'verificationFailed'
     }
-    if (policy && (policy.dtm !== null || s.visits?.[root] !== 2)) {
-      const m = match(moves, policy.action)
-      return practical(
-        finish(policy.dtm === null ? 'winning' : 'exact', 'D', {
-          ...direct(m),
-          outcome: 'FOX_WIN',
-          dtm: policy.dtm,
-          upper: policy.upper,
-          proof: policy.source,
-          hits: 1,
-          source: support?.failed ?? 'ready',
-        }),
-      )
-    }
-    if (top?.outcome === win(side) && top.dtm === 1)
+    // Analysis retains the recorded witness when several full capture
+    // paths finish in one turn. Live play already takes its first win.
+    if (top?.outcome === win(side) && top.dtm === 1 && (playing || policy?.dtm !== 1))
       return finish('exact', 'rules', {
         ...direct(top.move),
         outcome: top.outcome,
         dtm: 1,
         proof: 'rules',
       })
+    let bound: Decision | undefined
+    const improve = (d: Decision) => {
+      if ((d.upper ?? Infinity) < (bound?.upper ?? Infinity)) bound = d
+    }
+    if (policy && (policy.dtm !== null || s.visits?.[root] !== 2)) {
+      const m = match(moves, policy.action)
+      const d = finish(policy.dtm === null ? 'winning' : 'exact', 'D', {
+        ...direct(m), outcome: 'FOX_WIN', dtm: policy.dtm, upper: policy.upper,
+        proof: policy.source, hits: 1, source: support?.failed ?? 'ready',
+      })
+      if (policy.dtm !== null || side !== 'foxes') return practical(d)
+      improve(d)
+    }
     if (v === 'R') {
       const t = performance.now()
       const m = houseWin(s, moves, children, Math.min(deadline, t + Math.min(ms / 5, 25)))
@@ -290,35 +363,39 @@ export async function decide(
         for (const [i, b] of children.entries()) {
           const q = !inspect(b, r).result && rankTransfers(relevant(b)) && local?.(positionKey(b))
           if (q && (q.dtm !== null || b.visits?.[positionKey(b)] !== 2))
-            return finish('winning', 'D', {
+            improve(finish('winning', 'D', {
               ...direct(moves[i]),
               outcome: 'FOX_WIN',
               upper: q.upper + 1,
               hits: 1,
               proof: q.source,
-            })
+            }))
         }
       if (top?.outcome === win(side))
-        return finish('winning', 'D', {
+        improve(finish('winning', 'D', {
           ...direct(top.move),
           outcome: top.outcome,
           upper: top.dtm!,
           proof: childProof,
           hits: 1,
-        })
+        }))
       // These small local strategies supply upper bounds only. The D
       // proof decreases strictly all the way to a table or a terminal.
-      if (aggressive && side === 'hens' && rankTransfers(s)) {
+      if (playing && side === 'hens' && rankTransfers(s)) {
         const path = finishes[raw(placement(s))]
         if (path)
-          return finish('winning', 'plan', {
+          improve(finish('winning', 'plan', {
             ...direct(match(moves, path[0])),
             outcome: 'HEN_WIN',
             upper: path[1],
             hits: 1,
             practical: method,
-          })
+          }))
       }
+    }
+    const winner = await bounded(bound)
+    if (winner) return winner
+    if (!broken && support) {
       // In an arbitrary context, D's winner still has a non-loss strategy.
       // No claim about its original distance or decisive outcome survives.
       if (v === 'R' && !exact && base?.label === win(side) && base.dtm != null) {
@@ -351,7 +428,7 @@ export async function decide(
     }
   }
   if (
-    j.book &&
+    !playing && j.book &&
     assisted &&
     (v === 'D' || (v === 'R' && rankTransfers(s))) &&
     !limited &&
@@ -367,14 +444,35 @@ export async function decide(
     } catch {
       limited = true
     }
+  if (accelerated !== null && !broken) {
+    const kernel = await getKernel()
+    if (kernel) {
+      const complete = (iteration: PortableIteration) =>
+        finish('estimate', plan.engine, {
+          ...iteration, pv: [iteration.move], practical: method,
+        })
+      try {
+        const z = kernel.search(s, moves, {
+          mode: accelerated, multi: plan.multi,
+          nodes: 50000000, depth: 48, until: deadline - (plan.multi ? 40 : 30),
+          lookup: table ? byte : undefined,
+          progress: partial ? (a) => partial(complete(a)) : undefined,
+        })
+        if (z) return plan.multi ? practical(complete(z), false) : complete(z)
+      } catch {
+        discard()
+      }
+    }
+    limited = true
+  }
   let engine = weak
     ? 'easy'
-    : j.engine && j.engine !== 'auto'
+    : !playing && j.engine && j.engine !== 'auto'
       ? j.engine
       : !assisted && level === 'intermediate'
         ? 'fast'
         : v === 'R'
-          ? aggressive && level === 'master' && side === 'hens'
+          ? playing && level === 'master' && side === 'hens'
             ? 'specialist'
             : 'h8'
           : 'classic'
@@ -407,7 +505,7 @@ export async function decide(
     engine = 'classic'
   }
   const nodes = Math.max(0, Math.min(5000000, Math.floor(j.nodes ?? 5000000)))
-  const full = (j.kind !== 'move' && j.kind !== 'control') || weak || aggressive
+  const full = (j.kind !== 'move' && j.kind !== 'control') || weak || playing
   const tag =
     engine === 'h8'
       ? 'H8V'
@@ -438,7 +536,7 @@ export async function decide(
     timeMs: Math.max(
       1,
       Math.floor(Math.min(ms - spent, deadline - performance.now()) -
-        (aggressive && !weak ? Math.min(0.15 * ms, 40) : 0)),
+        (playing && !weak ? Math.min(0.15 * ms, 40) : 0)),
     ),
     depth,
     seed,
@@ -473,11 +571,11 @@ export async function decide(
     return finish('fallback', tag, { ...direct(q.move ?? moves[0]), visits: q.stats.nodes })
   if (weak) {
     const list = ranked(last, side)
-    const live = aggressive ? list.filter((x) => !inspect(applyMove(s, x.move, r), r).result) : list
+    const live = playing ? list.filter((x) => !inspect(applyMove(s, x.move, r), r).result) : list
     const options = live.length ? live : list
     const pick = options[Math.floor(rng() * Math.min(3, options.length))]
     return finish('simple', tag, {
-      practical: aggressive ? method : undefined,
+      practical: playing ? method : undefined,
       ...direct(pick?.move ?? q.move!),
       visits: q.stats.nodes,
       depth: 1,

@@ -1,24 +1,8 @@
 import { useState } from 'react'
 import { Badge, Icon } from '../src/ui/Art.tsx'
 import { useText } from './language.ts'
-import { engines, levels, styles, variants, type Config, type Preferences } from './session.ts'
+import { levels, variants, type Config, type Preferences } from './session.ts'
 import { Glyph, Select, Toggle } from './common.tsx'
-function PlayingStyle({ c, set }: { c: Config; set: (c: Config) => void }) {
-  const t = useText()
-  return (
-    <fieldset className="playingStyle">
-      <legend>{t('playingStyle')}</legend>
-      <div className="choice">
-        {styles.map((style) => (
-          <button key={style} aria-pressed={c.style === style} onClick={() => set({ ...c, style })}>
-            {t(style)}
-          </button>
-        ))}
-      </div>
-      <p aria-live="polite">{t(c.style === 'optimal' ? 'optimalHelp' : 'aggressiveHelp')}</p>
-    </fieldset>
-  )
-}
 
 function Levels({ c, set }: { c: Config; set: (c: Config) => void }) {
   const t = useText()
@@ -48,11 +32,10 @@ export function Difficulty({ config, apply }: { config: Config; apply: (c: Confi
     <div className="setup stack">
       <p>{t('currentOnly')}</p>
       <Levels c={draft} set={set} />
-      <PlayingStyle c={draft} set={set} />
       <p>{t('levelHelp')}</p>
       <button
         className="primary big"
-        disabled={draft.level === config.level && draft.style === config.style}
+        disabled={draft.level === config.level}
         onClick={() => apply(draft)}
       >
         {t('useLevel')}
@@ -62,36 +45,16 @@ export function Difficulty({ config, apply }: { config: Config; apply: (c: Confi
 }
 
 export function Options({ config: c, update }: { config: Config; update: (x: Config) => void }) {
-  const t = useText(),
-    weak = levels.indexOf(c.level) < 2
+  const t = useText()
   return (
     <>
       <Select
         name="variant"
         value={c.variant}
         options={variants}
-        set={(variant) => update({ ...c, variant, book: false, engine: 'auto' })}
+        set={(variant) => update({ ...c, variant })}
       />
-      {c.mode === 'computer' && (
-        <>
-          <Select
-            name="engine"
-            options={c.variant === 'D' || c.variant === 'R' ? engines : engines.slice(0, 3)}
-            value={c.engine}
-            set={(engine) => update({ ...c, engine })}
-            disabled={weak}
-          />
-          <p>
-            {t('engineNote')} {t('levelHelp')}
-          </p>
-          {(c.variant === 'D' || c.variant === 'R') && levels.indexOf(c.level) >= 3 && (
-            <>
-              <Toggle name="book" value={c.book} set={(book) => update({ ...c, book })} />
-              <p>{t('bookNote')}</p>
-            </>
-          )}
-        </>
-      )}
+      {c.mode === 'computer' && <p>{t('levelHelp')}</p>}
     </>
   )
 }
@@ -152,7 +115,6 @@ export function Setup({
             </div>
           </fieldset>
           <Levels c={c} set={set} />
-          <PlayingStyle c={c} set={set} />
         </>
       ) : (
         <p>{t('localNote')}</p>
@@ -222,7 +184,6 @@ export function Settings({
           value={p.defaults.level}
           set={(level) => set({ ...p, defaults: { ...p.defaults, level } })}
         />
-        <PlayingStyle c={p.defaults} set={(defaults) => set({ ...p, defaults })} />
         <details>
           <summary>{t('advanced')}</summary>
           <Options config={p.defaults} update={(defaults) => set({ ...p, defaults })} />

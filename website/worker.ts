@@ -2,12 +2,14 @@ import { count, inspect } from '../src/engine/index.ts'
 import { descend, playRules } from '../src/engine/repetition.ts'
 import { evidence } from './evidence.ts'
 import { decide } from './engine.ts'
-import { clocks, fingerprint, type Request, type Response } from './protocol.ts'
+import { clocks, extraReserve, fingerprint, type Request, type Response } from './protocol.ts'
 
 self.onmessage = async ({ data: { id, hash, job, deadline } }: MessageEvent<Request>) => {
   const master = job.kind === 'move' && job.level === 'master'
+  const entered = performance.now()
+  const end = Math.min((deadline ?? Infinity) - performance.timeOrigin, entered + clocks.master)
   const until = master
-    ? Math.min((deadline ?? Infinity) - performance.timeOrigin, performance.now() + clocks.master) - 115
+    ? end - 115 - extraReserve(job.state, clocks.master - (end - entered))
     : Infinity
   const send = (parts: Partial<Response>) => self.postMessage({ id, hash, ...parts })
   let live = true

@@ -18,9 +18,9 @@ import { useMachine } from './useMachine.ts'
 import { Assessment, ReviewPlot, score, type Report } from './Assessment.tsx'
 import { explanation, evaluation, compare, preferCompleted } from './explain.ts'
 import { type Job, type Decision, type EngineName } from './protocol.ts'
-import { fresh, engines, at, recent, type Match, type Preferences } from './session.ts'
+import { fresh, at, recent, type Match, type Preferences } from './session.ts'
 import { Editor, Sharing, editCell, type Draft } from './Editor.tsx'
-import { HistoryPanel, notation, route, Pager, Toggle, Select, Surface, Glyph } from './common.tsx'
+import { HistoryPanel, notation, route, Pager, Toggle, Surface, Glyph } from './common.tsx'
 
 const times = { quick: 120, standard: 700, deep: 3000, customTime: 0 }
 const presets = Object.keys(times) as (keyof typeof times)[]
@@ -41,7 +41,7 @@ export function Analysis({ source, index, invalid, prefs, setup, paused }: Props
   const [draft, edit] = useState<Draft>(),
     [bad, warn] = useState(invalid)
   const [preset, pick] = useState<keyof typeof times>('quick'),
-    [engine, choose] = useState<EngineName>(source.config.variant === 'R' ? 'auto' : 'classic')
+    [certified, requireProof] = useState(false)
   const [custom, clock] = useState(1500),
     [nodes, ceiling] = useState(5000000),
     [book, read] = useState(false),
@@ -62,6 +62,7 @@ export function Analysis({ source, index, invalid, prefs, setup, paused }: Props
   const end = inspect(s, r).result,
     played = cursor < h.index ? h.entries[cursor + 1].move : undefined
   const ms = times[preset] || Math.max(1, Math.min(custom, 30000))
+  const engine: EngineName = certified ? 'certified' : v === 'R' ? 'auto' : 'classic'
   const live = branch
     ? { entries: [...h.entries.slice(0, cursor), ...branch.entries], index: cursor + branch.index }
     : seek(h, cursor)
@@ -70,7 +71,7 @@ export function Analysis({ source, index, invalid, prefs, setup, paused }: Props
     state: at(hist),
     variant: v,
     engine,
-    book,
+    book: !certified && book,
     ms: time,
     nodes: Math.max(1, Math.min(nodes, 5000000)),
     recent: recent(hist),
@@ -107,6 +108,13 @@ export function Analysis({ source, index, invalid, prefs, setup, paused }: Props
     stop()
     if (d) save({ key: scope, d })
   }
+  // Reset the old review in the same update as the new settings. Otherwise
+  // the quick analysis can see a stale report, skip its request and go blank.
+  function changeAnalysis() {
+    stop()
+    record([])
+    finish(false)
+  }
   function focus(j: number) {
     stop()
     go(j)
@@ -129,7 +137,7 @@ export function Analysis({ source, index, invalid, prefs, setup, paused }: Props
     warn(false)
     record([])
     finish(false)
-    choose(next.config.variant === 'R' ? 'auto' : 'classic')
+    requireProof(false)
     read(false)
     window.history.replaceState(null, '', '#analysis')
   }
@@ -151,10 +159,6 @@ export function Analysis({ source, index, invalid, prefs, setup, paused }: Props
     if (draft || batch !== undefined) return
     if (preset === 'quick' && !bad && !report) analyze(true)
   }, [id, paused, draft !== undefined, bad])
-  useEffect(() => {
-    record([])
-    finish(false)
-  }, [engine, book, nodes])
   useEffect(() => {
     if (machine.error) count(undefined)
   }, [machine.error])
@@ -422,18 +426,12 @@ export function Analysis({ source, index, invalid, prefs, setup, paused }: Props
               <Sharing state={s} game={here} load={load} />
               <details>
                 <summary>{t('advanced')}</summary>
-                <Select
-                  name="engine"
-                  options={
-                    [
-                      ...engines.slice(v === 'R' ? 0 : 1, v === 'D' || v === 'R' ? undefined : 3),
-                      'certified',
-                    ] as EngineName[]
-                  }
-                  value={engine}
+                <Toggle
+                  name="certified"
+                  value={certified}
                   set={(x) => {
-                    stop()
-                    choose(x)
+                    changeAnalysis()
+                    requireProof(x)
                   }}
                 />
                 <label className="setting">
@@ -444,8 +442,10 @@ export function Analysis({ source, index, invalid, prefs, setup, paused }: Props
                     max={5000000}
                     value={nodes}
                     onChange={(e) => {
-                      stop()
-                      ceiling(Math.min(5000000, Math.max(1, +e.target.value)))
+                      const next = Math.min(5000000, Math.max(1, +e.target.value))
+                      if (next === nodes) return
+                      changeAnalysis()
+                      ceiling(next)
                     }}
                   />
                 </label>
@@ -454,7 +454,7 @@ export function Analysis({ source, index, invalid, prefs, setup, paused }: Props
                     name="book"
                     value={book}
                     set={(x) => {
-                      stop()
+                      changeAnalysis()
                       read(x)
                     }}
                   />

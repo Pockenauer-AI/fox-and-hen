@@ -1,13 +1,13 @@
 // Same probe on the locally served build and on a real Pages production origin.
 // There is no request mocking. Timings are observed in the test context only.
 import assert from 'node:assert/strict'
-import { run, write, shotsDir } from './run.mjs'
+import { run, write, shotsDir, dir } from './run.mjs'
 import { initial, fresh, pack, key, share, unpack } from '../session.ts'
-import { deserializeState } from '../../src/engine/index.ts'
+import { createInitialState, deserializeState, hashState, isLegalMove } from '../../src/engine/index.ts'
 import { inventory, inspectHost } from './distribution.mjs'
 const samples = []
-await run(async (browser, url) => {
-  if (!process.env.FOX_ORIGIN) write('local-host', await inspectHost(url, inventory()))
+await run(async (browser, url, src) => {
+  if (!process.env.FOX_ORIGIN) write('local-host', await inspectHost(url, inventory(dir)))
   const output = {
     browser: browser.version(),
     headed: process.env.FOX_HEADED === '1',
@@ -97,6 +97,8 @@ await run(async (browser, url) => {
         }
         postMessage(r, ...args) {
           const row = { kind: r.job.kind, start: performance.now() }
+          if (r.job.kind === 'move' && ['style', 'engine', 'book'].some((k) => k in r.job))
+            throw Error('Obsolete opponent preference')
           this.calls.set(r.id, row)
           t.jobs.push(row)
           return super.postMessage(r, ...args)
@@ -182,12 +184,30 @@ await run(async (browser, url) => {
     await nav('analysis')
     await p.locator('.gauge').waitFor()
     await p.locator('.studyTools > details').last().locator('summary').click()
-    for (const [model, pattern] of [
-      ['neural', /H7-v1/],
-      ['specialist', /H6-noValue/],
-    ]) {
-      await p.locator('.studyTools select').selectOption(model)
-      await p.locator('.studyTools').getByText(pattern).waitFor()
+    assert.equal(await p.locator('.studyTools select').count(), 0)
+    const certified = p.getByRole('switch', { name: 'Certified only' })
+    await certified.click()
+    assert(await certified.isChecked())
+    await certified.click()
+    await p.locator('.gauge').waitFor()
+    // Keep cold asset and controller regression tests independent of the UI.
+    const state = createInitialState()
+    for (const [engine, label] of [['neural', 'H7-v1/H4'], ['specialist', 'H6-noValue'], ['auto', 'book']]) {
+      const job = { kind: 'control', variant: 'D', level: 'hard', ms: 175, engine, state, book: engine === 'auto' }
+      const d = await p.evaluate(({src, job, hash}) => new Promise((resolve, reject) => {
+        const w = new Worker(src, {type: 'module'})
+        const timeout = setTimeout(() => { w.terminate(); reject(Error('Control timeout')) }, 16000)
+        w.onmessage = ({data}) => {
+          if (!data.result && !data.error) return
+          clearTimeout(timeout)
+          w.terminate()
+          if (data.error || data.hash !== hash) reject(Error('Invalid control response'))
+          else resolve(data.result)
+        }
+        w.postMessage({id: 1, hash, job})
+      }), {src, job, hash: hashState(state)})
+      assert.equal(d.engine, label)
+      assert(isLegalMove(state, d.move) && !d.limited)
     }
     await nav('learn')
     await press('Try the tutorial')
@@ -200,9 +220,28 @@ await run(async (browser, url) => {
     assert.equal(new URL(p.url()).hash, share(deserializeState('100513f.8100000.foxes'), 'D'))
     await p.reload()
     await p.getByText('Victory in 69 turns with best play').waitFor()
+    await nav('research')
+    const example = share(deserializeState('3433f.2400.foxes|3433f.2400.foxes:1'), 'R')
+    const link = p.getByRole('link', { name: 'Explore the capture choices', exact: true })
+    assert.equal(await link.getAttribute('href'), example)
+    await link.click()
+    await p.getByText('Victory in 3 turns with best play', { exact: true }).first().waitFor()
+    assert.equal(new URL(p.url()).hash, example)
+    ;(output.captureExamples ??= []).push({ phone, example })
     for (const lang of ['en', 'de']) {
       if (lang === 'de') await press('Language')
       await p.waitForFunction((l) => document.documentElement.lang === l, lang)
+      await nav('research')
+      const quiet = share(deserializeState('65020027.2010.foxes|65010017.2008.hens:1|65010017.2100.foxes:1|65010027.2008.foxes:1|65010027.2010.hens:1|65020027.2010.foxes:1'), 'R')
+      const label = lang === 'de' ? 'Den Gewinnzug finden' : 'Find the winning move'
+      const study = p.getByRole('link', { name: label, exact: true })
+      assert.equal(await study.getAttribute('href'), quiet)
+      await study.click()
+      const distance = lang === 'de' ? 'Sieg in 13 Zügen bei optimalem Spiel' : 'Victory in 13 turns with best play'
+      await p.locator('.assessment.proven').getByText(distance, { exact: true }).waitFor()
+      assert.equal(new URL(p.url()).hash, quiet)
+      assert(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
+      ;(output.quietExamples ??= []).push({ phone, lang, quiet })
       for (const name of ['credits', 'legalNotice', 'privacy']) {
         await footer(name)
         await p.locator('.disclosure h1').waitFor()
@@ -259,8 +298,8 @@ await run(async (browser, url) => {
     // A pre-W5 save is untouched until explicitly loaded.
     const old = {
       version: 1,
-      prefs: { ...initial, lang: 'de' },
-      game: pack(fresh(initial.defaults)),
+      prefs: { ...initial, lang: 'de', defaults: { ...initial.defaults, style: 'optimal', engine: 'classic', book: true } },
+      game: { ...pack(fresh(initial.defaults)), config: { ...initial.defaults, style: 'aggressive', engine: 'neural' } },
       archive: [],
     }
     await p.evaluate(([k, val]) => localStorage.setItem(k, JSON.stringify(val)), [key, old])
@@ -271,6 +310,8 @@ await run(async (browser, url) => {
     await press('Resume', dialog)
     await p.waitForFunction(() => document.documentElement.lang === 'de')
     assert.equal((await saved()).prefs.lang, 'de')
+    assert.deepEqual((await saved()).prefs.defaults, initial.defaults)
+    assert.deepEqual((await saved()).game.config, initial.defaults)
     assert.deepEqual(await ctx.cookies(), [])
     await Promise.all(sizes)
     await ctx.close()
@@ -286,7 +327,7 @@ await run(async (browser, url) => {
   write('public', output)
   assert.deepEqual(output.errors, [])
   assert(output.requests.some(([, path]) => /worker-.*js/.test(path)))
-  for (const asset of ['v1', 'noValue', 'H5', 'd', 'sparse'])
+  for (const asset of ['v1', 'noValue', 'H5', 'd', 'sparse', 'book'])
     assert(
       output.requests.some(([, path]) => path.includes('/assets/' + asset + '-')),
       asset,

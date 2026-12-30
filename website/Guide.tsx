@@ -12,7 +12,7 @@ import { useText, type Word } from './language.ts'
 import { share, type Preferences } from './session.ts'
 import { Surface, Glyph, notation } from './common.tsx'
 import { lessons } from './lessons.ts'
-import { coverage } from './fullCoverage.ts'
+import { coverage } from './tinyCoverage.ts'
 import { release } from './release.ts'
 
 type Props = { prefs: Preferences; progress: (x: number) => void; start: () => void }
@@ -264,6 +264,8 @@ export function Research({ lang }: { lang: string }) {
               ['structure', 'structureText'],
               ['tree', 'treeText'],
               ['models', 'modelText'],
+              ['forkExample', 'forkText'],
+              ['quietExample', 'quietText'],
               ['questions', 'further'],
             ] as const
           ).map(([k, desc]) => (
@@ -271,6 +273,16 @@ export function Research({ lang }: { lang: string }) {
               <h3>{t(k)}</h3>
               <p>{t(desc)}</p>
               {k === 'models' && <p>{t('match')}</p>}
+              {k === 'forkExample' && (
+                <a href={share(deserializeState('3433f.2400.foxes|3433f.2400.foxes:1'), 'R')}>
+                  {t('forkLink')}
+                </a>
+              )}
+              {k === 'quietExample' && (
+                <a href={share(deserializeState('65020027.2010.foxes|65010017.2008.hens:1|65010017.2100.foxes:1|65010027.2008.foxes:1|65010027.2010.hens:1|65020027.2010.foxes:1'), 'R')}>
+                  {t('quietLink')}
+                </a>
+              )}
             </li>
           ))}
         </ol>

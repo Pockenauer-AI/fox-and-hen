@@ -52,7 +52,7 @@ await run(async (browser, url) => {
   const requests = []
   ctx.on('request', (req) => {
     const file = new URL(req.url()).pathname.split('/').at(-1)
-    if (/^(d|sparse|v1|book|noValue|H5)-/.test(file)) requests.push(file)
+    if (/^(d|sparse|v1|book|noValue|H5|h8v)-/.test(file)) requests.push(file)
   })
   // Observe the actual messages without changing request or response content.
   await p.addInitScript(() => {
@@ -304,21 +304,34 @@ await run(async (browser, url) => {
   const advanced = p.locator('.studyTools > details').last()
   await advanced.locator('summary').click()
   const statsStart = requests.length
+  const proofOnly = advanced.getByRole('switch', { name: 'Certified only' })
+  assert.equal(await advanced.locator('select').count(), 0)
   for (let i = 0; i < 4; i++) {
-    for (const engine of ['neural', 'classic']) {
-      await advanced.locator('select').selectOption(engine)
-      await ready()
-      await click('Analyze')
-      await ready()
-    }
+    await proofOnly.click()
+    const finished = p.locator('.assessment[aria-live="polite"]')
+    await finished.getByText('No certified move available', { exact: true }).waitFor()
+    assert.equal(await finished.locator('.gauge').count(), 0)
+    assert(await proofOnly.isChecked())
+    await proofOnly.click()
+    await ready()
+    assert(!(await proofOnly.isChecked()))
+    await click('Analyze')
+    await ready()
   }
   out.assetsDuringSwitches = requests.slice(statsStart)
-  assert.equal(out.assetsDuringSwitches.filter((x) => x.startsWith('v1-')).length, 1)
+  assert.equal(out.assetsDuringSwitches.filter((x) => /^(h8v|v1)-/.test(x)).length, 0)
   for (let i = 0; i < 3; i++) {
     await click('Quick review')
     await p.getByText('Review complete', { exact: true }).waitFor()
     assert((await p.locator('.graph circle').count()) >= 2)
   }
+  // An old review at this cursor must not suppress a new quick analysis.
+  await proofOnly.click()
+  await p.locator('.assessment[aria-live="polite"]')
+    .getByText('No certified move available', { exact: true }).waitFor()
+  assert.equal(await p.locator('.graph circle, .assessment .gauge').count(), 0)
+  await proofOnly.click()
+  await ready()
   await click('Deep review')
   await p.locator('progress').waitFor()
   await nav('learn')
@@ -350,7 +363,7 @@ await run(async (browser, url) => {
   const calls = await p.evaluate(() => window.calls)
   assert(!calls.some((x) => x.error))
   out.calls = calls
-  out.latencies = ['H7-v1/H4', 'A'].map((name) => ({
+  out.latencies = ['H8V', 'A', 'certified'].map((name) => ({
     name,
     ...stats(calls.filter((x) => x.engine === name && x.kind === 'analyse').map((x) => x.ms)),
   }))
@@ -511,11 +524,11 @@ await run(async (browser, url) => {
     if (m.type() === 'error') expected.push(m.text())
   })
   await f.route('**/assets/d-*', (route) => route.abort())
-  await f.route('**/assets/v1-*', (route) => route.abort())
+  await f.route('**/assets/h8v-*', (route) => route.abort())
   await f.goto(url + share(deserializeState('100513f.8100000.foxes'), 'D'))
   await f.locator('.evaluationBox .problem').waitFor()
   await f.locator('.studyTools > details').last().locator('summary').click()
-  await f.locator('.studyTools select').selectOption('neural')
+  await f.getByRole('switch', { name: 'Certified only' }).click()
   await f.locator('.controls .primary').waitFor()
   await f.locator('.evaluationBox .problem').waitFor()
   await f.locator('nav [href="#play"]').click()
