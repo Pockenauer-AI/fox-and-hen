@@ -193,3 +193,108 @@ export function attack(
   }
   return pick
 }
+
+// Compare only completed root lines. Keep verified decisions, searched wins
+// and tactical sacrifices that win back the tempo. Every opposing jump
+// includes the entire mandatory continuation and the actual R history.
+export function protectHens(
+  s: GameState,
+  r: Rules,
+  moves: readonly Move[],
+  children: readonly GameState[],
+  fact: Fact,
+  search: Decision,
+  pick: Decision,
+  recent: readonly string[],
+  until: number,
+  deadline = until,
+): Decision {
+  if (
+    s.turn !== 'hens' || !pick.move || moves.length < 2 ||
+    pick.assurance !== 'estimate' || search.assurance !== 'estimate' ||
+    pick.outcome || pick.proof || (search.score ?? 0) > 500000
+  ) return pick
+  const chosen = code(pick.move)
+  const byMove = new Map(moves.map((m, i) => [code(m), children[i]]))
+  const child = byMove.get(chosen)
+  if (!child) return pick
+  const reply = inspect(child, r)
+  if (reply.result) return pick
+  const jumping = reply.moves.some((m) => m.captures.length)
+  if (jumping) {
+    let exposed = false
+    for (const jump of reply.moves) {
+      if (performance.now() >= deadline) return pick
+      if (!jump.captures.length) continue
+      const next = descend(child, jump)
+      const answer = inspect(next, r)
+      if (answer.result?.winner === 'hens' || answer.result?.winner === 'draw') continue
+      if (!answer.moves.some((m) => inspect(descend(next, m), r).result?.winner === 'hens')) {
+        exposed = true
+        break
+      }
+    }
+    if (!exposed) return pick
+  }
+  let best: Line | undefined
+  let high = -Infinity
+  for (const line of search.lines) {
+    // Only the formation comparison is optional. On a slow turn keep a
+    // quiet line already checked, or take the first one in search order.
+    // The caller's hard deadline still takes precedence.
+    const now = performance.now()
+    if (now >= until && !jumping) return pick
+    if (now >= deadline || (now >= until && best)) break
+    if (line.score === undefined || line.score < -500000) continue
+    const k = code(line.move)
+    const b = byMove.get(k)
+    if (!b) continue
+    const answer = inspect(b, r)
+    if (answer.result || answer.moves.some((m) => m.captures.length) || fact(b)?.label === 'FOX_WIN')
+      continue
+    if (now >= until) {
+      best = line
+      break
+    }
+    const key = positionKey(b)
+    const from = nodes[line.move.from], to = nodes[line.move.path[0]]
+    // Advance supported hens, close lanes around both foxes and avoid
+    // shuffling a blocker back and forth in front of the same vacancy.
+    const support = neighbors[to.id].filter((i) => b.hens & nodes[i].bit).length
+    const advance = from.y - to.y
+    const entry = Number(to.house) - Number(from.house)
+    const center = Math.abs(from.x - 3) - Math.abs(to.x - 3)
+    // A quiet reply by a fox may set up a fork. Can the hens still
+    // cover the threatened landing squares in one move? This only
+    // scores the shape of the formation. It never establishes a proof.
+    let threats = 0, traps = 0
+    for (const step of answer.moves) {
+      const after = descend(b, step)
+      const lanes = nodes.filter((x) => after.foxes & x.bit).flatMap((x) => jumps[x.id])
+      const open = (hens: bigint) => lanes.some(({ over, to }) =>
+        (hens & nodes[over].bit) && !((hens | after.foxes) & nodes[to].bit),
+      )
+      if (!open(after.hens)) continue
+      const next = inspect(after, r)
+      if (next.result) continue
+      threats++
+      if (!next.moves.some((m) => {
+        const hens = (after.hens ^ nodes[m.from].bit) | nodes[m.path[0]].bit
+        return (hens & house) === house || !open(hens)
+      })) traps++
+    }
+    const cover = 155 * Number(traps > 0) + 32 * traps + 9 * threats
+    const shape = 24 * advance + 42 * entry + 6 * support + 7 * center - 4 * answer.moves.length
+    const revisit = s.visits?.[key] || recent.includes(key)
+    const value = line.score + 2.4 * shape - cover + (k === chosen ? 10 : 0) - (revisit ? 220 : 0)
+    if (value > high) {
+      best = line
+      high = value
+    }
+  }
+  if (!best || code(best.move) === chosen) return pick
+  return {
+    ...search, move: best.move, score: best.score, pv: best.pv,
+    lines: [best, ...search.lines.filter((x) => x !== best)],
+  }
+}

@@ -21,6 +21,8 @@ With nine hens left, one jump wins. Earlier in the game a longer jump can be a t
 
 The computer considers complete moves, including every landing and victim in a compulsory capture sequence. It looks for ways to restrict access to the house, keep both foxes mobile and punish mistakes. From Hard through Master it takes a verified winning line when one is available and compatible with the game's history. It prefers the shortest proven win. The first three levels deliberately leave room for practice.
 
+On Intermediate, Hard and Expert, the hens now check complete fox jumps when choosing between estimated moves in Standard play. They prefer a safe move when one is available. They can still sacrifice a piece to force a win, or when their search finds that all quiet moves lose. Even if a slow device cannot finish the first search, the hens look for a move that avoids an immediate jump. Among safe choices they also favor supported advances and moves that restrict the foxes.
+
 **Analysis is independent.** A hint may recommend keeping a draw even when the playing computer risks it. Analysis distinguishes an exact distance from a verified upper bound. A bound of seven means the side can finish in at most seven turns. A faster win might exist. One turn is one player's complete move.
 
 ## What changed in W12

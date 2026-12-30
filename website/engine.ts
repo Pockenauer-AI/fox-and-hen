@@ -21,7 +21,7 @@ import { compile as h6 } from '../learning/h6.ts'
 import { compileValue, memoValue } from './h8.ts'
 import { evidence, bookEntry, json, resident, valueWeights } from './evidence.ts'
 import { finishes } from './plans.ts'
-import { attack } from './aggressive.ts'
+import { attack, protectHens } from './aggressive.ts'
 import { foxWin, houseWin } from './tactics.ts'
 import { masterPolicy, searchPlan } from './master.ts'
 import { denseRank } from './dense-rank.ts'
@@ -227,7 +227,10 @@ export async function decide(
       return f && (f.label === 'DRAW' || rankTransfers(relevant(b))) ? f : undefined
     }
     const until = Math.min(deadline, performance.now() + (solved ? Math.min(ms, 320) : Math.min(ms * 0.15, 40)))
-    const result = attack(s, r, moves, children, read, d, until, history, solved)
+    const guard = !solved && side === 'hens' && v === 'R' &&
+      (level === 'intermediate' || level === 'hard' || level === 'expert')
+    const pick = attack(s, r, moves, children, read, d, guard ? until - 3 : until, history, solved)
+    const result = guard ? protectHens(s, r, moves, children, read, d, pick, history, until, deadline) : pick
     return { ...result, practical: method, elapsed: performance.now() - start }
   }
   if (assisted) {
@@ -567,8 +570,26 @@ export async function decide(
         : undefined,
   })
   const last = q.iterations.at(-1)
-  if (!last)
-    return finish('fallback', tag, { ...direct(q.move ?? moves[0]), visits: q.stats.nodes })
+  if (!last) {
+    // A very slow device may not finish even one iteration. Keep the
+    // fallback label and never invent a score for an unsearched move.
+    let move = q.move ?? moves[0]
+    if (playing && side === 'hens' && v === 'R' && !broken &&
+        (level === 'intermediate' || level === 'hard' || level === 'expert')) {
+      const after = children[moves.findIndex((m) => code(m) === code(move))]
+      const reply = inspect(after, r)
+      if (!reply.result && reply.moves.some((m) => m.captures.length) &&
+          !houseWin(s, [move], [after], performance.now() + 2)) {
+        const quiet = children.findIndex((b) => {
+          const a = inspect(b, r)
+          return !a.result && !a.moves.some((m) => m.captures.length) &&
+            table?.lookup(raw(placement(b)))?.label !== 'FOX_WIN'
+        })
+        if (quiet >= 0) move = moves[quiet]
+      }
+    }
+    return finish('fallback', tag, { ...direct(move), visits: q.stats.nodes })
+  }
   if (weak) {
     const list = ranked(last, side)
     const live = playing ? list.filter((x) => !inspect(applyMove(s, x.move, r), r).result) : list

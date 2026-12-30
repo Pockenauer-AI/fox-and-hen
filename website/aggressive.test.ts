@@ -9,7 +9,7 @@ import {
 } from '../src/engine/index.ts'
 import { descend, repetition as R } from '../src/engine/repetition.ts'
 import { code } from '../src/exact/schema.ts'
-import { attack, utility } from './aggressive.ts'
+import { attack, protectHens, utility } from './aggressive.ts'
 import { decide } from './engine.ts'
 import { fresh, initial, levels, pack, restore, unpack, persist, restart, play, importGame, shared, share } from './session.ts'
 import { lessons } from './lessons.ts'
@@ -123,5 +123,99 @@ describe('Unified opponent', () => {
         expect(inspect(descend(state, d.move!), R).result?.winner).toBe('draw')
       else expect(d.move!.captures.length).toBeGreaterThan(0)
     }
+  })
+})
+
+describe('Hens defending the flock', () => {
+  const exposed = '1f9bad0c0.110.hens|1f9bad0c0.110.hens:1|1f9bad0c0.210.foxes:1'
+  const trap = '111003b7f.40400.hens|1110039ff.4010000.hens:1|111003aff.4000400.hens:1|111003aff.4010000.foxes:1|111003b7f.4000400.foxes:1|111003b7f.40400.hens:1'
+  function fixture(text: string, choices: string[]) {
+    const s = deserializeState(text)
+    const moves = inspect(s, R).moves
+    const children = moves.map((m) => descend(s, m))
+    const lines = choices.map((k, i) => {
+      const move = moves.find((m) => code(m) === k)!
+      expect(move).toBeDefined()
+      return { move, pv: [move], score: 60 - 10 * i }
+    })
+    const d: Decision = {
+      ...lines[0], lines, engine: 'H8V', assurance: 'estimate',
+      elapsed: 0, depth: 4, visits: 1234, source: 'ready', hits: 0,
+    }
+    const test = (base = d, choice = d, until = Infinity) =>
+      protectHens(s, R, moves, children, () => undefined, base, choice, [], until)
+    return { s, d, test }
+  }
+
+  it('chooses a searched quiet move over a four-hen chain', () => {
+    const { s, d, test } = fixture(exposed, ['24>16|', '15>16|'])
+    const offered = inspect(descend(s, d.move!), R)
+    expect(Math.max(...offered.moves.map((a) => a.captures.length))).toBe(4)
+    const keep = test()
+    expect(code(keep.move!)).toBe('15>16|')
+    expect(keep.lines[0].move).toEqual(keep.move)
+    expect(keep.pv[0]).toEqual(keep.move)
+    expect(keep.score).toBe(keep.lines[0].score)
+    expect(keep.assurance).toBe('estimate')
+    expect(keep.proof).toBeUndefined()
+    expect(inspect(descend(s, keep.move!), R).moves.every((m) => !m.captures.length)).toBe(true)
+  })
+
+  it('keeps a sacrifice that fills the house after every capture', () => {
+    const { s, d, test } = fixture(trap, ['24>16|', '6>7|'])
+    const b = descend(s, d.move!)
+    const replies = inspect(b, R).moves
+    expect(replies.length).toBeGreaterThan(0)
+    for (const jump of replies) {
+      expect(jump.captures.length).toBe(1)
+      const next = descend(b, jump)
+      const closes = inspect(next, R).moves.some(
+        (m) => inspect(descend(next, m), R).result?.winner === 'hens',
+      )
+      expect(closes).toBe(true)
+    }
+    expect(test()).toBe(d)
+  })
+
+  it('preserves proof, search wins, safe answers and the completed move on expiry', () => {
+    const { d, test } = fixture(exposed, ['24>16|', '15>16|'])
+    const won: Decision = { ...d, outcome: 'HEN_WIN', assurance: 'winning', proof: 'rules', upper: 7 }
+    expect(test(d, won)).toBe(won)
+    expect(test({ ...d, score: 999993 })).toBe(d)
+    const safe: Decision = { ...d, assurance: 'safe' }
+    expect(test(safe, safe)).toBe(safe)
+    expect(test(d, d, 0)).toBe(d)
+    expect(test({ ...d, lines: [d.lines[0], { ...d.lines[1], score: -999998 }] })).toBe(d)
+  })
+
+  it('can stop comparing formations without returning to an exposed move', () => {
+    const { s, d } = fixture(exposed, ['24>16|', '15>16|'])
+    const moves = inspect(s, R).moves
+    const children = moves.map((m) => descend(s, m))
+    const result = protectHens(s, R, moves, children, () => undefined, d, d, [], 0, Infinity)
+    expect(code(result.move!)).toBe('15>16|')
+    expect(result.pv[0]).toEqual(result.move)
+    expect(result.assurance).toBe('estimate')
+    expect(result.score).toBe(d.lines[1].score)
+    const stop = protectHens(s, R, moves, children, () => undefined, d, d, [], 0, 0)
+    expect(stop).toBe(d)
+  })
+
+  it('keeps hens safe even if no search iteration finishes', async () => {
+    const s = deserializeState('183be7840.101.hens|183be7840.101.hens:1|183be7840.110.foxes:1')
+    const proposed = inspect(s, R).moves.find((m) => code(m) === '6>7|')!
+    expect(inspect(descend(s, proposed), R).moves.some((m) => m.captures.length === 2)).toBe(true)
+    const result = await decide({kind: 'move', variant: 'R', state: s, level: 'intermediate', nodes: 0, seed: 51})
+    expect(result.assurance).toBe('fallback')
+    expect(result.score).toBeUndefined()
+    expect(result.proof).toBeUndefined()
+    expect(result.depth).toBe(0)
+    expect(isLegalMove(s, result.move!, R)).toBe(true)
+    expect(inspect(descend(s, result.move!), R).moves.some((m) => m.captures.length)).toBe(false)
+  })
+
+  it('does not call an unavoidable jump a safe alternative', () => {
+    const { d, test } = fixture(exposed, ['24>16|', '24>18|', '17>16|'])
+    expect(test()).toBe(d)
   })
 })
